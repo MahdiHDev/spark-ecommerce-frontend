@@ -1,15 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { getNewTokensWithRefreshToken } from "@/services/auth.services";
+import { envVariables } from "@/lib/env";
 import { ApiResponse } from "@/types/api.types";
 import axios from "axios";
 import { cookies, headers } from "next/headers";
 import { isTokenExpiringSoon } from "../tokenUtils";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
-
-if (!API_BASE_URL) {
-    throw new Error("API_BASE_URL is not defined in environment variables");
-}
+const API_BASE_URL = envVariables.NEXT_PUBLIC_API_URL;
 
 async function tryRefreshToken(
     accessToken: string,

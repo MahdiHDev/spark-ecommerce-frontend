@@ -1,13 +1,10 @@
 "use server";
 
+import { envVariables } from "@/lib/env";
 import { setTokenInCookies } from "@/lib/tokenUtils";
 import { cookies } from "next/headers";
 
-const BASE_API_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
-
-if (!BASE_API_URL) {
-    throw new Error("NEXT_PUBLIC_API_BASE_URL is not defined");
-}
+const BASE_API_URL = envVariables.NEXT_PUBLIC_API_URL;
 
 export async function getNewTokensWithRefreshToken(
     refreshToken: string,
