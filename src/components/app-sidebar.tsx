@@ -11,6 +11,7 @@ import {
     SidebarHeader,
     SidebarRail,
 } from "@/components/ui/sidebar";
+import { useProfileUser } from "@/hooks/useProfileUser";
 import {
     BoxIcon,
     CarTaxiFront,
@@ -22,12 +23,6 @@ import Image from "next/image";
 
 // This is sample data.
 const data = {
-    user: {
-        name: "shadcn",
-        email: "m@example.com",
-        avatar: "/avatars/shadcn.jpg",
-    },
-
     navMain: [
         {
             title: "Catelog",
@@ -91,6 +86,8 @@ const data = {
 };
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+    const { user, isLoading, clearUser } = useProfileUser();
+
     return (
         <Sidebar collapsible="icon" {...props}>
             <SidebarHeader className="flex items-center justify-center">
@@ -106,7 +103,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 <NavMain items={data.navMain} />
             </SidebarContent>
             <SidebarFooter>
-                <NavUser user={data.user} />
+                <NavUser
+                    user={user}
+                    isLoading={isLoading}
+                    clearUser={clearUser}
+                />
             </SidebarFooter>
             <SidebarRail />
         </Sidebar>

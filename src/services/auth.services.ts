@@ -6,6 +6,16 @@ import { cookies } from "next/headers";
 
 const BASE_API_URL = envVariables.NEXT_PUBLIC_API_URL;
 
+interface AuthUserInfo {
+    userId: string;
+    role: string;
+    email: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    name?: string | null;
+    surname?: string | null;
+}
+
 export async function getNewTokensWithRefreshToken(
     refreshToken: string,
 ): Promise<boolean> {
@@ -78,11 +88,18 @@ export async function getUserInfo() {
             return null;
         }
 
-        const { data } = await res.json();
+        const { data }: { data: AuthUserInfo } = await res.json();
 
         return data;
     } catch (error) {
         console.error("Error fetching user info:", error);
         return null;
     }
+}
+
+export async function logoutAction(): Promise<void> {
+    const cookieStore = await cookies();
+    cookieStore.delete("accessToken");
+    cookieStore.delete("refreshToken");
+    cookieStore.delete("better-auth.session_token");
 }

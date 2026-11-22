@@ -10,69 +10,188 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
+import { logoutAction } from "@/services/auth.services";
+import { getInitials } from "@/lib/getInitials";
+import { useProfileUser } from "@/hooks/useProfileUser";
 import {
-    KeyRound,
     LayoutDashboard,
+    LogIn,
     LogOut,
     Settings,
+    ShoppingBag,
+    UserPlus,
     UserRound,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 export function Profilemodel() {
+    const router = useRouter();
+    const { user, isLoading, clearUser } = useProfileUser();
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
+    const [logoutError, setLogoutError] = useState("");
+
+    console.log(user);
+
+    const displayName = user?.name?.trim() || "My Account";
+    const initials = user?.name?.trim() ? getInitials(user.name) : "U";
+
+    const handleLogout = async () => {
+        setLogoutError("");
+        setIsLoggingOut(true);
+
+        try {
+            await logoutAction();
+            clearUser();
+            router.replace("/");
+            router.refresh();
+        } catch (error) {
+            console.error("Failed to log out:", error);
+            setLogoutError("Unable to log out. Please try again.");
+        } finally {
+            setIsLoggingOut(false);
+        }
+    };
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger
                 render={
-                    <Button className="size-10 shrink-0 p-0 text-white transition hover:text-zinc-300">
-                        <UserRound
-                            className="size-5 shrink-0"
-                            strokeWidth={2}
-                        />
+                    <Button
+                        aria-label={
+                            user
+                                ? `Open account menu for ${displayName}`
+                                : "Open account menu"
+                        }
+                        className={`size-10 shrink-0 rounded-full p-0 text-sm font-semibold   transition hover:text-zinc-300 ${
+                            user
+                                ? "bg-zinc-200 hover:bg-zinc-200 text-gray-500 hover:text-gray-500"
+                                : ""
+                        }`}
+                    >
+                        {user ? (
+                            initials
+                        ) : (
+                            <UserRound
+                                className="size-5 shrink-0"
+                                strokeWidth={2}
+                            />
+                        )}
                     </Button>
                 }
             />
 
-            <DropdownMenuContent
-                className="w-56 p-2 pt-6"
-                align="end"
-                side="bottom"
-            >
-                <DropdownMenuGroup>
-                    <DropdownMenuLabel>My Account</DropdownMenuLabel>
-                    <DropdownMenuItem>
-                        <Link
-                            href={"/dashboard"}
-                            className="flex gap-1 items-center"
-                        >
-                            <LayoutDashboard className="mr-2 size-4" />
-                            Dashboard
-                        </Link>
-                    </DropdownMenuItem>
+            <DropdownMenuContent className="w-56 p-2" align="end" side="bottom">
+                {isLoading ? (
+                    <DropdownMenuGroup>
+                        <DropdownMenuLabel>
+                            Loading account...
+                        </DropdownMenuLabel>
+                    </DropdownMenuGroup>
+                ) : user ? (
+                    <>
+                        <DropdownMenuGroup>
+                            <DropdownMenuLabel className="flex flex-col gap-1">
+                                <span className="font-semibold text-foreground">
+                                    {displayName}
+                                </span>
+                                {user.email && (
+                                    <span className="font-normal text-muted-foreground">
+                                        {user.email}
+                                    </span>
+                                )}
+                            </DropdownMenuLabel>
 
-                    <DropdownMenuItem>
-                        <UserRound className="mr-2 size-4" />
-                        My Profile
-                    </DropdownMenuItem>
-                    <DropdownMenuItem>
-                        <Settings className="mr-2 size-4" />
-                        Account Settings
-                    </DropdownMenuItem>
-                    <DropdownMenuItem>
-                        <KeyRound className="mr-2 size-4" />
-                        Change Password
-                    </DropdownMenuItem>
-                </DropdownMenuGroup>
+                            <DropdownMenuItem>
+                                <Link
+                                    href="/profile"
+                                    className="flex w-full items-center gap-2"
+                                >
+                                    <UserRound className="size-4" />
+                                    Profile
+                                </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem>
+                                <Link
+                                    href="/settings"
+                                    className="flex w-full items-center gap-2"
+                                >
+                                    <Settings className="size-4" />
+                                    Settings
+                                </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem>
+                                <Link
+                                    href="/orders"
+                                    className="flex w-full items-center gap-2"
+                                >
+                                    <ShoppingBag className="size-4" />
+                                    View Orders
+                                </Link>
+                            </DropdownMenuItem>
 
-                <DropdownMenuSeparator />
+                            {user.role === "ADMIN" && (
+                                <DropdownMenuItem>
+                                    <Link
+                                        href="/dashboard"
+                                        className="flex w-full items-center gap-2"
+                                    >
+                                        <LayoutDashboard className="size-4" />
+                                        Dashboard
+                                    </Link>
+                                </DropdownMenuItem>
+                            )}
+                        </DropdownMenuGroup>
+                        <DropdownMenuSeparator />
 
-                <DropdownMenuGroup>
-                    <DropdownMenuItem className="text-destructive focus:text-destructive">
-                        <LogOut className="mr-2 size-4" />
-                        Log out
-                    </DropdownMenuItem>
-                </DropdownMenuGroup>
+                        <DropdownMenuGroup>
+                            <DropdownMenuItem
+                                disabled={isLoggingOut}
+                                onClick={handleLogout}
+                                className="text-destructive focus:text-destructive"
+                            >
+                                <LogOut className="size-4" />
+                                {isLoggingOut ? "Logging out..." : "Log out"}
+                            </DropdownMenuItem>
+                            {logoutError && (
+                                <DropdownMenuLabel
+                                    role="alert"
+                                    className="whitespace-normal text-destructive"
+                                >
+                                    {logoutError}
+                                </DropdownMenuLabel>
+                            )}
+                        </DropdownMenuGroup>
+                    </>
+                ) : (
+                    <>
+                        <DropdownMenuGroup>
+                            <DropdownMenuLabel>Welcome</DropdownMenuLabel>
+                        </DropdownMenuGroup>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuGroup>
+                            <DropdownMenuItem>
+                                <Link
+                                    href="/login"
+                                    className="flex w-full items-center gap-2"
+                                >
+                                    <LogIn className="size-4" />
+                                    Log in
+                                </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem>
+                                <Link
+                                    href="/register"
+                                    className="flex w-full items-center gap-2"
+                                >
+                                    <UserPlus className="size-4" />
+                                    Sign up
+                                </Link>
+                            </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                    </>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
