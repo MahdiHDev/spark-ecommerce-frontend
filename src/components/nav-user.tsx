@@ -110,9 +110,11 @@ export function NavUser({
                                         <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                                             <Avatar>
                                                 <AvatarFallback>
-                                                    {user.name?.trim()
-                                                        ? initials
-                                                        : <UserRound />}
+                                                    {user.name?.trim() ? (
+                                                        initials
+                                                    ) : (
+                                                        <UserRound />
+                                                    )}
                                                 </AvatarFallback>
                                             </Avatar>
                                             <div className="grid flex-1 text-left text-sm leading-tight">
@@ -141,7 +143,7 @@ export function NavUser({
                                     </DropdownMenuItem>
                                     <DropdownMenuItem>
                                         <Link
-                                            href="/settings"
+                                            href="dashboard/settings"
                                             className="flex w-full items-center gap-2"
                                         >
                                             <Settings />

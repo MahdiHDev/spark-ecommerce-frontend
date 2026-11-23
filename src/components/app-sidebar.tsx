@@ -74,6 +74,10 @@ const data = {
                     title: "General",
                     url: "#",
                 },
+                {
+                    title: "Profile Management",
+                    url: "#",
+                },
             ],
         },
         {
