@@ -19,7 +19,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import type { Category } from "@/lib/mock-categories";
+import { Skeleton } from "@/components/ui/skeleton";
 import { DEFAULT_CATEGORY_IMAGE } from "@/lib/mock-categories";
 import type { PaginationMeta } from "@/types/api.types";
 import {
@@ -27,15 +27,21 @@ import {
     LoaderCircle,
     Pencil,
     Plus,
+    RotateCcw,
     Trash2,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { deleteCategory, getCategories } from "./_actions";
+import {
+    deleteCategory,
+    getCategories,
+    getDeletedCategories,
+    restoreCategory,
+    type CategoryListItem,
+} from "./_actions";
 
 type CategoryRow = {
-    category: Category;
+    category: CategoryListItem;
     parentName: string;
     depth: number;
 };
@@ -70,7 +76,7 @@ function getVisiblePages(
 }
 
 function flattenCategories(
-    categories: Category[],
+    categories: CategoryListItem[],
     parentName = "—",
     depth = 0,
 ): CategoryRow[] {
@@ -83,7 +89,7 @@ function flattenCategories(
 }
 
 export default function CategoriesPage() {
-    const [categories, setCategories] = useState<Category[]>([]);
+    const [categories, setCategories] = useState<CategoryListItem[]>([]);
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(DEFAULT_PAGE_SIZE);
     const [meta, setMeta] = useState<PaginationMeta>({
@@ -94,11 +100,24 @@ export default function CategoriesPage() {
     });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [deletedCategories, setDeletedCategories] = useState<
+        CategoryListItem[]
+    >([]);
+    const [deletedMeta, setDeletedMeta] = useState<PaginationMeta>({
+        page: 1,
+        limit: DEFAULT_PAGE_SIZE,
+        total: 0,
+        totalPages: 1,
+    });
+    const [deletedLoading, setDeletedLoading] = useState(true);
+    const [deletedError, setDeletedError] = useState("");
+    const [restoreError, setRestoreError] = useState("");
+    const [restoringId, setRestoringId] = useState<string | null>(null);
+    const [deletedPage, setDeletedPage] = useState(1);
     const [actionError, setActionError] = useState("");
     const [deletingId, setDeletingId] = useState<string | null>(null);
-    const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(
-        null,
-    );
+    const [categoryToDelete, setCategoryToDelete] =
+        useState<CategoryListItem | null>(null);
     const [refreshKey, setRefreshKey] = useState(0);
 
     useEffect(() => {
@@ -134,7 +153,45 @@ export default function CategoriesPage() {
         };
     }, [page, limit, refreshKey]);
 
+    useEffect(() => {
+        let isCurrentRequest = true;
+
+        async function loadDeletedCategories() {
+            setDeletedLoading(true);
+            setDeletedError("");
+
+            try {
+                const response = await getDeletedCategories(deletedPage, limit);
+                if (!isCurrentRequest) return;
+
+                setDeletedCategories(response.categories);
+                setDeletedMeta(response.meta);
+                setDeletedPage(
+                    Math.min(
+                        response.meta.page,
+                        Math.max(1, response.meta.totalPages),
+                    ),
+                );
+            } catch (caught) {
+                if (!isCurrentRequest) return;
+                setDeletedError(
+                    caught instanceof Error
+                        ? caught.message
+                        : "Unable to load deleted categories.",
+                );
+            } finally {
+                if (isCurrentRequest) setDeletedLoading(false);
+            }
+        }
+
+        void loadDeletedCategories();
+        return () => {
+            isCurrentRequest = false;
+        };
+    }, [deletedPage, limit, refreshKey]);
+
     const totalPages = Math.max(1, meta.totalPages);
+    const deletedTotalPages = Math.max(1, deletedMeta.totalPages);
     const rows = flattenCategories(categories);
 
     async function handleDelete() {
@@ -155,6 +212,26 @@ export default function CategoriesPage() {
             );
         } finally {
             setDeletingId(null);
+        }
+    }
+
+    async function handleRestore(id: string) {
+        if (restoringId !== null) return;
+
+        setRestoringId(id);
+        setRestoreError("");
+
+        try {
+            await restoreCategory(id);
+            setRefreshKey((current) => current + 1);
+        } catch (caught) {
+            setRestoreError(
+                caught instanceof Error
+                    ? caught.message
+                    : "Unable to restore the category.",
+            );
+        } finally {
+            setRestoringId(null);
         }
     }
 
@@ -216,14 +293,31 @@ export default function CategoriesPage() {
                                 </thead>
                                 <tbody className="divide-y">
                                     {loading ? (
-                                        <tr>
-                                            <td
-                                                colSpan={6}
-                                                className="px-5 py-12 text-center text-muted-foreground"
-                                            >
-                                                Loading categories…
-                                            </td>
-                                        </tr>
+                                        Array.from(
+                                            { length: 5 },
+                                            (_, index) => (
+                                                <tr key={index}>
+                                                    {Array.from(
+                                                        { length: 6 },
+                                                        (_, cellIndex) => (
+                                                            <td
+                                                                key={cellIndex}
+                                                                className="px-5 py-4"
+                                                            >
+                                                                <Skeleton
+                                                                    className={
+                                                                        cellIndex ===
+                                                                        0
+                                                                            ? "size-12 rounded-md"
+                                                                            : "h-4 w-24"
+                                                                    }
+                                                                />
+                                                            </td>
+                                                        ),
+                                                    )}
+                                                </tr>
+                                            ),
+                                        )
                                     ) : rows.length === 0 ? (
                                         <tr>
                                             <td
@@ -246,15 +340,17 @@ export default function CategoriesPage() {
                                                     className="hover:bg-muted/20"
                                                 >
                                                     <td className="px-5 py-3">
-                                                        <Image
+                                                        {/* eslint-disable-next-line @next/next/no-img-element -- Load API-hosted images directly. */}
+                                                        <img
                                                             src={
-                                                                category.image ??
+                                                                category.imageUrl ||
                                                                 DEFAULT_CATEGORY_IMAGE
                                                             }
                                                             alt={category.name}
                                                             width={48}
                                                             height={48}
-                                                            unoptimized
+                                                            loading="lazy"
+                                                            decoding="async"
                                                             className="size-12 rounded-md border object-cover"
                                                         />
                                                     </td>
@@ -274,9 +370,11 @@ export default function CategoriesPage() {
                                                         {parentName}
                                                     </td>
                                                     <td className="px-5 py-4 text-muted-foreground">
-                                                        {new Date(
-                                                            category.createdAt,
-                                                        ).toLocaleDateString()}
+                                                        {category.createdAt
+                                                            ? new Date(
+                                                                  category.createdAt,
+                                                              ).toLocaleDateString()
+                                                            : "—"}
                                                     </td>
                                                     <td className="px-5 py-3">
                                                         <div className="flex justify-end gap-2">
@@ -435,6 +533,7 @@ export default function CategoriesPage() {
                                     onChange={(event) => {
                                         setLimit(Number(event.target.value));
                                         setPage(1);
+                                        setDeletedPage(1);
                                     }}
                                     disabled={loading}
                                     className="h-9 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
@@ -445,6 +544,176 @@ export default function CategoriesPage() {
                                         </option>
                                     ))}
                                 </select>
+                            </div>
+                        </div>
+                    </>
+                )}
+            </section>
+            <section className="overflow-hidden rounded-lg border bg-card">
+                <div className="border-b px-5 py-4">
+                    <h2 className="font-semibold">Deleted categories</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        Restore categories to make them active again.
+                    </p>
+                </div>
+
+                {restoreError && (
+                    <p role="alert" className="px-5 pt-4 text-sm text-red-600">
+                        {restoreError}
+                    </p>
+                )}
+
+                {deletedError ? (
+                    <div
+                        role="alert"
+                        className="flex items-center gap-3 p-6 text-sm text-red-700"
+                    >
+                        <AlertCircle className="size-5 shrink-0" />
+                        {deletedError}
+                    </div>
+                ) : (
+                    <>
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[640px] text-left text-sm">
+                                <thead className="border-b bg-muted/40 text-muted-foreground">
+                                    <tr>
+                                        <th className="px-5 py-3 font-medium">
+                                            Name
+                                        </th>
+                                        <th className="px-5 py-3 font-medium">
+                                            Slug
+                                        </th>
+                                        <th className="px-5 py-3 font-medium">
+                                            Deleted
+                                        </th>
+                                        <th className="px-5 py-3 text-right font-medium">
+                                            Actions
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {deletedLoading ? (
+                                        Array.from(
+                                            { length: 3 },
+                                            (_, index) => (
+                                                <tr key={index}>
+                                                    {Array.from(
+                                                        { length: 4 },
+                                                        (_, cellIndex) => (
+                                                            <td
+                                                                key={cellIndex}
+                                                                className="px-5 py-4"
+                                                            >
+                                                                <Skeleton className="h-4 w-24" />
+                                                            </td>
+                                                        ),
+                                                    )}
+                                                </tr>
+                                            ),
+                                        )
+                                    ) : deletedCategories.length === 0 ? (
+                                        <tr>
+                                            <td
+                                                colSpan={4}
+                                                className="px-5 py-10 text-center text-muted-foreground"
+                                            >
+                                                No deleted categories.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        deletedCategories.map((category) => (
+                                            <tr
+                                                key={category.id}
+                                                className="hover:bg-muted/20"
+                                            >
+                                                <td className="px-5 py-4 font-medium">
+                                                    {category.name}
+                                                </td>
+                                                <td className="px-5 py-4 text-muted-foreground">
+                                                    {category.slug}
+                                                </td>
+                                                <td className="px-5 py-4 text-muted-foreground">
+                                                    {category.deletedAt
+                                                        ? new Date(
+                                                              category.deletedAt,
+                                                          ).toLocaleDateString()
+                                                        : "—"}
+                                                </td>
+                                                <td className="px-5 py-3">
+                                                    <div className="flex justify-end">
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() =>
+                                                                void handleRestore(
+                                                                    category.id,
+                                                                )
+                                                            }
+                                                            disabled={
+                                                                deletedLoading ||
+                                                                restoringId !==
+                                                                    null
+                                                            }
+                                                        >
+                                                            {restoringId ===
+                                                            category.id ? (
+                                                                <LoaderCircle className="size-4 animate-spin" />
+                                                            ) : (
+                                                                <RotateCcw className="size-4" />
+                                                            )}
+                                                            Restore
+                                                        </Button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div className="flex items-center justify-between border-t px-5 py-4">
+                            <p className="text-sm text-muted-foreground">
+                                {deletedMeta.total === 0
+                                    ? "No deleted categories"
+                                    : `Page ${deletedPage} of ${deletedTotalPages} · ${deletedMeta.total} categories`}
+                            </p>
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        setDeletedPage((current) =>
+                                            Math.max(1, current - 1),
+                                        )
+                                    }
+                                    disabled={
+                                        deletedLoading || deletedPage <= 1
+                                    }
+                                >
+                                    Previous
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        setDeletedPage((current) =>
+                                            Math.min(
+                                                deletedTotalPages,
+                                                current + 1,
+                                            ),
+                                        )
+                                    }
+                                    disabled={
+                                        deletedLoading ||
+                                        deletedPage >= deletedTotalPages
+                                    }
+                                >
+                                    Next
+                                </Button>
                             </div>
                         </div>
                     </>
@@ -464,8 +733,8 @@ export default function CategoriesPage() {
                 <DialogHeader>
                     <DialogTitle>Delete category?</DialogTitle>
                     <DialogDescription>
-                        Delete &quot;{categoryToDelete?.name}&quot;? This
-                        cannot be undone.
+                        Delete &quot;{categoryToDelete?.name}&quot;? You can
+                        restore it from the deleted categories section.
                     </DialogDescription>
                 </DialogHeader>
                 {actionError && (

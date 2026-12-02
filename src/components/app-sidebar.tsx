@@ -40,7 +40,7 @@ const data = {
                 },
                 {
                     title: "Brands",
-                    url: "#",
+                    url: "/dashboard/brands",
                 },
                 {
                     title: "Collections",

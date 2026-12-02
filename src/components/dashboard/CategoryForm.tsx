@@ -1,23 +1,32 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, LoaderCircle } from "lucide-react";
-import Image from "next/image";
+import {
+    createCategory,
+    getCategories,
+    getCategoryById,
+    updateCategory,
+    type CategoryDetails,
+    type CategoryListItem,
+} from "@/app/(dashboard)/dashboard/categories/_actions";
+import { AlertCircle, ArrowLeft, LoaderCircle, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ChangeEvent } from "react";
 import {
-    addMockCategory,
-    DEFAULT_CATEGORY_IMAGE,
-    getMockCategories,
-    type Category,
-    updateMockCategory,
-} from "@/lib/mock-categories";
+    useEffect,
+    useRef,
+    useState,
+    type ChangeEvent,
+    type FormEvent,
+} from "react";
 
 type CategoryFormProps = {
     categoryId?: string;
 };
 
-function findCategory(categories: Category[], id: string): Category | undefined {
+function findCategory(
+    categories: CategoryListItem[],
+    id: string,
+): CategoryListItem | undefined {
     for (const category of categories) {
         if (category.id === id) return category;
         const childMatch = category.children
@@ -29,10 +38,10 @@ function findCategory(categories: Category[], id: string): Category | undefined 
     return undefined;
 }
 
-function getCategoryTreeIds(category: Category): Set<string> {
+function getCategoryTreeIds(category: CategoryListItem): Set<string> {
     const ids = new Set([category.id]);
 
-    function addDescendants(current: Category) {
+    function addDescendants(current: CategoryListItem) {
         current.children?.forEach((child) => {
             ids.add(child.id);
             addDescendants(child);
@@ -44,7 +53,7 @@ function getCategoryTreeIds(category: Category): Set<string> {
 }
 
 function flattenCategories(
-    categories: Category[],
+    categories: CategoryListItem[],
     depth = 0,
 ): { id: string; label: string }[] {
     return categories.flatMap((category) => [
@@ -55,111 +64,127 @@ function flattenCategories(
     ]);
 }
 
+function getImageUrl(category: CategoryDetails): string {
+    return category.img?.uri ?? category.imageUrl ?? "";
+}
+
 export function CategoryForm({ categoryId }: CategoryFormProps) {
     const router = useRouter();
     const isEditing = Boolean(categoryId);
     const [name, setName] = useState("");
     const [slug, setSlug] = useState("");
-    const [image, setImage] = useState("");
+    const [imageUrl, setImageUrl] = useState("");
+    const [imagePreview, setImagePreview] = useState("");
     const [parentId, setParentId] = useState("");
-    const [categories, setCategories] = useState<Category[]>([]);
+    const [categories, setCategories] = useState<CategoryListItem[]>([]);
+    const [categoryDetails, setCategoryDetails] =
+        useState<CategoryDetails | null>(null);
+    const imageInputRef = useRef<HTMLInputElement>(null);
+    const imageReaderRef = useRef<FileReader | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
-    const [notFound, setNotFound] = useState(false);
     const [error, setError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     useEffect(() => {
-        try {
-            const storedCategories = getMockCategories();
-            setCategories(storedCategories);
+        let isCurrentRequest = true;
 
-            if (categoryId) {
-                const category = findCategory(storedCategories, categoryId);
-                if (!category) {
-                    setNotFound(true);
-                } else {
-                    setName(category.name);
-                    setSlug(category.slug);
-                    setImage(category.image ?? DEFAULT_CATEGORY_IMAGE);
-                    setParentId(category.parentId ?? "");
+        async function loadFormData() {
+            setIsLoading(true);
+            setLoadError("");
+
+            try {
+                const [categoryResponse, details] = await Promise.all([
+                    getCategories(1, 100),
+                    categoryId ? getCategoryById(categoryId) : null,
+                ]);
+                if (!isCurrentRequest) return;
+
+                setCategories(categoryResponse.categories);
+                if (details) {
+                    setCategoryDetails(details);
+                    setName(details.name);
+                    setSlug(details.slug);
+                    setImageUrl(getImageUrl(details));
+                    setParentId(details.parent?.id ?? details.parentId ?? "");
                 }
+            } catch (caught) {
+                if (!isCurrentRequest) return;
+                setLoadError(
+                    caught instanceof Error
+                        ? caught.message
+                        : "Unable to load categories.",
+                );
+            } finally {
+                if (isCurrentRequest) setIsLoading(false);
             }
-        } catch (caught) {
-            setLoadError(
-                caught instanceof Error
-                    ? caught.message
-                    : "Unable to load categories.",
-            );
-        } finally {
-            setIsLoading(false);
         }
+
+        void loadFormData();
+        return () => {
+            isCurrentRequest = false;
+        };
     }, [categoryId]);
+
+    useEffect(
+        () => () => {
+            imageReaderRef.current?.abort();
+        },
+        [],
+    );
+
+    function clearSelectedImage() {
+        imageReaderRef.current?.abort();
+        imageReaderRef.current = null;
+        if (imageInputRef.current) {
+            imageInputRef.current.value = "";
+        }
+        setImagePreview("");
+        setError("");
+    }
 
     function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
         const file = event.target.files?.[0];
         if (!file) return;
 
         if (!file.type.startsWith("image/")) {
-            setImage("");
+            clearSelectedImage();
             setError("Choose a valid image file.");
             return;
         }
 
-        if (file.size > 1024 * 1024) {
-            setImage("");
-            setError("The image must be smaller than 1 MB.");
-            return;
-        }
-
+        imageReaderRef.current?.abort();
         const reader = new FileReader();
+        imageReaderRef.current = reader;
         reader.onload = () => {
+            if (imageReaderRef.current !== reader) return;
             if (typeof reader.result !== "string") {
                 setError("Unable to read the selected image.");
                 return;
             }
 
-            setImage(reader.result);
+            setImagePreview(reader.result);
             setError("");
         };
         reader.onerror = () => {
-            setImage("");
+            if (imageReaderRef.current !== reader) return;
+            setImagePreview("");
             setError("Unable to read the selected image.");
         };
         reader.readAsDataURL(file);
     }
 
-    function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setError("");
-
-        const trimmedName = name.trim();
-        const trimmedSlug = slug.trim();
-
-        if (!trimmedName || !trimmedSlug || !image) {
-            setError("Category name, slug, and image are required.");
-            return;
-        }
-
         setIsSubmitting(true);
 
         try {
-            const categoryData = {
-                name: trimmedName,
-                slug: trimmedSlug,
-                image,
-                parentId: parentId || null,
-            };
-
+            const formData = new FormData(event.currentTarget);
             if (categoryId) {
-                updateMockCategory(categoryId, categoryData);
+                await updateCategory(categoryId, formData);
             } else {
-                addMockCategory({
-                    id: crypto.randomUUID(),
-                    ...categoryData,
-                    createdAt: new Date().toISOString(),
-                    children: [],
-                });
+                await createCategory(formData);
             }
 
             router.push("/dashboard/categories");
@@ -175,33 +200,31 @@ export function CategoryForm({ categoryId }: CategoryFormProps) {
         }
     }
 
-    if (isLoading) {
-        return (
-            <main className="flex-1 p-4 md:p-8">
-                <p className="text-sm text-muted-foreground">
-                    Loading category…
-                </p>
-            </main>
-        );
-    }
-
-    if (loadError || notFound) {
+    if (isLoading || loadError) {
         return (
             <main className="flex-1 space-y-4 p-4 md:p-8">
-                <p
-                    role="alert"
-                    className="flex items-center gap-2 text-sm text-red-600"
-                >
-                    <AlertCircle className="size-4" />
-                    {loadError || "Category not found."}
-                </p>
-                <Link
-                    href="/dashboard/categories"
-                    className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                >
-                    <ArrowLeft className="size-4" />
-                    Back to categories
-                </Link>
+                {isLoading ? (
+                    <p className="text-sm text-muted-foreground">
+                        Loading category…
+                    </p>
+                ) : (
+                    <>
+                        <p
+                            role="alert"
+                            className="flex items-center gap-2 text-sm text-red-600"
+                        >
+                            <AlertCircle className="size-4" />
+                            {loadError}
+                        </p>
+                        <Link
+                            href="/dashboard/categories"
+                            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+                        >
+                            <ArrowLeft className="size-4" />
+                            Back to categories
+                        </Link>
+                    </>
+                )}
             </main>
         );
     }
@@ -212,9 +235,19 @@ export function CategoryForm({ categoryId }: CategoryFormProps) {
     const excludedParentIds = categoryBeingEdited
         ? getCategoryTreeIds(categoryBeingEdited)
         : new Set<string>();
-    const parentOptions = flattenCategories(categories).filter(
-        (category) => !excludedParentIds.has(category.id),
-    );
+    const parentOptions = flattenCategories(categories)
+        .filter((category) => !excludedParentIds.has(category.id))
+        .map((category) => ({ ...category }));
+
+    if (
+        categoryDetails?.parent &&
+        !parentOptions.some((category) => category.id === categoryDetails.parent?.id)
+    ) {
+        parentOptions.push({
+            id: categoryDetails.parent.id,
+            label: categoryDetails.parent.name,
+        });
+    }
 
     return (
         <main className="flex-1 space-y-6 p-4 md:p-8">
@@ -237,7 +270,7 @@ export function CategoryForm({ categoryId }: CategoryFormProps) {
             </div>
 
             <form
-                onSubmit={handleSubmit}
+                onSubmit={(event) => void handleSubmit(event)}
                 className="max-w-2xl space-y-5 rounded-lg border bg-white p-5 md:p-6"
             >
                 <div className="space-y-2">
@@ -264,31 +297,46 @@ export function CategoryForm({ categoryId }: CategoryFormProps) {
                         htmlFor="category-image"
                         className="text-sm font-medium"
                     >
-                        Category image
+                        Category image{" "}
+                        <span className="font-normal text-muted-foreground">
+                            (optional)
+                        </span>
                     </label>
                     <input
                         id="category-image"
-                        name="image"
+                        name="categoryImg"
                         type="file"
                         accept="image/*"
+                        ref={imageInputRef}
                         onChange={handleImageChange}
-                        required={!image}
                         className="block w-full cursor-pointer rounded-md border bg-background text-sm file:mr-4 file:h-10 file:border-0 file:border-r file:px-3 file:text-sm file:font-medium"
                     />
                     <p className="text-xs text-muted-foreground">
-                        Choose an image up to 1 MB. Mock images are stored in
-                        this browser.
+                        {isEditing
+                            ? "Choose an image only if you want to replace the current one."
+                            : "Choose an image to upload with this category."}
                     </p>
-                    {image && (
+                    {(imagePreview || imageUrl) && (
                         <div className="relative mt-3 size-32 overflow-hidden rounded-md border bg-muted">
-                            <Image
-                                src={image}
+                            {/* eslint-disable-next-line @next/next/no-img-element -- Load API-hosted images directly. */}
+                            <img
+                                src={imagePreview || imageUrl}
                                 alt="Category image preview"
-                                fill
-                                unoptimized
-                                sizes="128px"
-                                className="object-cover"
+                                width={128}
+                                height={128}
+                                className="size-32 object-cover"
                             />
+                            {imagePreview && (
+                                <button
+                                    type="button"
+                                    onClick={clearSelectedImage}
+                                    aria-label="Clear selected category image"
+                                    title="Clear selected image"
+                                    className="absolute right-1 top-1 inline-flex size-7 items-center justify-center rounded-full bg-background/90 text-foreground shadow transition hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                    <X className="size-4" />
+                                </button>
+                            )}
                         </div>
                     )}
                 </div>
