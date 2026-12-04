@@ -32,7 +32,7 @@ const data = {
             items: [
                 {
                     title: "Products",
-                    url: "#",
+                    url: "/dashboard/products",
                 },
                 {
                     title: "Categories",
