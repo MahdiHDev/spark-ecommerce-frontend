@@ -178,6 +178,11 @@ export function UpdateProductForm({
                 isDeleted: false,
             })),
     );
+    const optionValueNames = new Map(
+        product.productOptions.flatMap((option) =>
+            option.values.map((value) => [value.id, value.value] as const),
+        ),
+    );
     const [productImagePreviews, setProductImagePreviews] = useState<
         ImagePreview[]
     >([]);
@@ -680,43 +685,64 @@ export function UpdateProductForm({
                     </div>
                     {existingImages.length > 0 && (
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            {existingImages.map((image) => (
-                                <div
-                                    key={image.id}
-                                    className={`overflow-hidden rounded-md border ${image.isDeleted ? "opacity-50" : ""}`}
-                                >
-                                    {/* eslint-disable-next-line @next/next/no-img-element -- Load API-hosted product images directly. */}
-                                    <img
-                                        src={image.url}
-                                        alt={image.name}
-                                        width={320}
-                                        height={240}
-                                        className="aspect-[4/3] w-full object-cover"
-                                    />
-                                    <div className="flex items-center justify-between gap-2 p-2">
-                                        <span className="min-w-0 truncate text-xs">
-                                            {image.name}
-                                        </span>
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() =>
-                                                toggleExistingImage(image.id)
-                                            }
-                                        >
-                                            {image.isDeleted ? (
-                                                <RotateCcw aria-hidden="true" />
-                                            ) : (
-                                                <Trash2 aria-hidden="true" />
-                                            )}
-                                            {image.isDeleted
-                                                ? "Restore"
-                                                : "Remove"}
-                                        </Button>
+                            {existingImages.map((image) => {
+                                const groupLabel =
+                                    image.groupValue ??
+                                    (image.optionValueId
+                                        ? optionValueNames.get(
+                                              image.optionValueId,
+                                          )
+                                        : undefined);
+
+                                return (
+                                    <div
+                                        key={image.id}
+                                        className={`overflow-hidden rounded-md border ${image.isDeleted ? "opacity-50" : ""}`}
+                                    >
+                                        {/* eslint-disable-next-line @next/next/no-img-element -- Load API-hosted product images directly. */}
+                                        <img
+                                            src={image.url}
+                                            alt={image.name}
+                                            width={320}
+                                            height={240}
+                                            className="aspect-[4/3] w-full object-cover"
+                                        />
+                                        <div className="flex items-center justify-between gap-2 p-2">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-xs">
+                                                    {image.name}
+                                                </p>
+                                                {groupLabel && (
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                        {product.imageAttribute ??
+                                                            "Option"}
+                                                        : {groupLabel}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() =>
+                                                    toggleExistingImage(
+                                                        image.id,
+                                                    )
+                                                }
+                                            >
+                                                {image.isDeleted ? (
+                                                    <RotateCcw aria-hidden="true" />
+                                                ) : (
+                                                    <Trash2 aria-hidden="true" />
+                                                )}
+                                                {image.isDeleted
+                                                    ? "Restore"
+                                                    : "Remove"}
+                                            </Button>
+                                        </div>
                                     </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                     <div className="space-y-2">

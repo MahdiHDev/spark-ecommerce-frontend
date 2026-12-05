@@ -55,7 +55,7 @@ const data = {
             items: [
                 {
                     title: "All Orders",
-                    url: "#",
+                    url: "/dashboard/orders",
                 },
             ],
         },

@@ -59,11 +59,12 @@ function getCategoryFormData(formData: FormData): FormData {
     if (categoryImg !== null && typeof categoryImg === "string") {
         throw new Error("Category image must be an image file.");
     }
-    if (
-        categoryImg &&
+    const hasCategoryImage =
+        categoryImg !== null &&
         typeof categoryImg !== "string" &&
-        !categoryImg.type.startsWith("image/")
-    ) {
+        categoryImg.name !== "" &&
+        categoryImg.size > 0;
+    if (hasCategoryImage && !categoryImg.type.startsWith("image/")) {
         throw new Error("Choose a valid image file.");
     }
 
@@ -76,12 +77,7 @@ function getCategoryFormData(formData: FormData): FormData {
             parentId: parentId ?? "",
         }),
     );
-    if (
-        categoryImg &&
-        typeof categoryImg !== "string" &&
-        categoryImg.name !== "" &&
-        categoryImg.size > 0
-    ) {
+    if (hasCategoryImage) {
         payload.append("categoryImg", categoryImg);
     }
 
