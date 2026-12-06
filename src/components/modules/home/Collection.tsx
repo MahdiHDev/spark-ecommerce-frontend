@@ -79,7 +79,7 @@ export default function Collection({
                     {/* LEFT CONTENT */}
                     <div className="relative z-10 self-start px-5 md:px-10 lg:sticky lg:top-40 lg:h-fit lg:px-0 lg:pl-10 xl:pl-16">
                         <div className="flex md:flex-col items-center md:items-start md:justify-start justify-between">
-                            <h2 className="w-full md:max-w-[500px] text-3xl font-extrabold leading-[0.95]  text-black md:text-6xl xl:text-7xl">
+                            <h2 className="w-full md:max-w-[500px] text-3xl font-extrabold leading-[0.95]  text-black md:text-6xl">
                                 Winter Collection
                                 <span className="text-orange-600">.</span>
                             </h2>

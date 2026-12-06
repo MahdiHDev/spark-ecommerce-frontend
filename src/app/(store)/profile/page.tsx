@@ -1,7 +1,28 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { getUserInfo } from "@/services/auth.services";
 
-export default async function ProfilePage() {
+export default function ProfilePage() {
+    return (
+        <Suspense
+            fallback={
+                <section
+                    aria-label="Profile"
+                    className="mx-auto max-w-4xl px-4 py-12"
+                >
+                    <h1 className="text-3xl font-bold">Profile</h1>
+                    <p role="status" className="mt-4 text-muted-foreground">
+                        Loading profile…
+                    </p>
+                </section>
+            }
+        >
+            <ProfileContent />
+        </Suspense>
+    );
+}
+
+async function ProfileContent() {
     const user = await getUserInfo();
 
     const fullName =

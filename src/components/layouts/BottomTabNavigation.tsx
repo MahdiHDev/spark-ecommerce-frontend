@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu, ShoppingBag, ShoppingBasket } from "lucide-react";
+import { useCart } from "@/components/cart/CartProvider";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -11,6 +12,7 @@ import { navLinks } from "./Navbar";
 
 const BottomTabNavigation = () => {
     const pathname = usePathname();
+    const { itemCount } = useCart();
 
     const [isCartOpen, setIsCartOpen] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
@@ -51,10 +53,17 @@ const BottomTabNavigation = () => {
                     <button
                         type="button"
                         onClick={() => setIsCartOpen(true)}
-                        aria-label="Open shopping cart"
+                        aria-label={`Open shopping cart${itemCount > 0 ? `, ${itemCount} items` : ""}`}
                         className="flex h-full flex-col items-center justify-center gap-1 text-[13px] font-medium text-zinc-950"
                     >
-                        <ShoppingBag size={21} strokeWidth={1.6} />
+                        <span className="relative">
+                            <ShoppingBag size={21} strokeWidth={1.6} />
+                            {itemCount > 0 && (
+                                <span className="absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full bg-orange-500 text-[10px] font-semibold text-white">
+                                    {itemCount > 99 ? "99+" : itemCount}
+                                </span>
+                            )}
+                        </span>
                         <span>Cart</span>
                     </button>
 

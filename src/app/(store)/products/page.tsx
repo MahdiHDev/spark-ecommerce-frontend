@@ -1,175 +1,220 @@
 "use client";
 
-import { FilterPanel, formatPrice } from "@/components/products/FilterPanel";
 import {
+    getCategories,
+    type CategoryListItem,
+} from "@/app/(dashboard)/dashboard/categories/_actions";
+import type { ProductDetails } from "@/app/(dashboard)/dashboard/products/_actions";
+import { getStoreProductById } from "@/app/(store)/products/_actions";
+import { useCart } from "@/components/cart/CartProvider";
+import { FilterPanel, formatPrice } from "@/components/products/FilterPanel";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { PaginationMeta } from "@/types/api.types";
+import {
+    AlertCircle,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
+    Image as ImageIcon,
     ShoppingBag,
     SlidersHorizontal,
     X,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import {
+    getStoreProducts,
+    type StoreProduct,
+} from "./_actions";
 
-const products = [
-    {
-        id: 1,
-        name: "Brutalism Oversized T-Shirt",
-        category: "T-Shirt",
-        price: 599,
-        oldPrice: 799,
-        image: "/images/products/product1.jpg",
-        badge: "Bestseller",
-    },
-    {
-        id: 2,
-        name: "Essential Black Hoodie",
-        category: "Hoodie",
-        price: 1199,
-        oldPrice: 1499,
-        image: "/images/products/product2.jpg",
-        badge: "New",
-    },
-    {
-        id: 3,
-        name: "Classic Oversized T-Shirt",
-        category: "T-Shirt",
-        price: 649,
-        oldPrice: 799,
-        image: "/images/products/product3.jpg",
-        badge: "",
-    },
-    {
-        id: 4,
-        name: "Premium Cotton Sweatshirt",
-        category: "Sweatshirt",
-        price: 999,
-        oldPrice: 1299,
-        image: "/images/products/product4.jpg",
-        badge: "New",
-    },
-    {
-        id: 5,
-        name: "Graphic Drop Shoulder Tee",
-        category: "T-Shirt",
-        price: 599,
-        oldPrice: 750,
-        image: "/images/products/product5.jpg",
-        badge: "",
-    },
-    {
-        id: 6,
-        name: "Minimal Black Hoodie",
-        category: "Hoodie",
-        price: 1199,
-        oldPrice: 1499,
-        image: "/images/products/product6.jpg",
-        badge: "",
-    },
-    {
-        id: 7,
-        name: "Urban Streetwear Tee",
-        category: "T-Shirt",
-        price: 699,
-        oldPrice: 899,
-        image: "/images/products/product1.jpg",
-        badge: "",
-    },
-    {
-        id: 8,
-        name: "Everyday Zip Jacket",
-        category: "Jacket",
-        price: 1599,
-        oldPrice: 1999,
-        image: "/images/products/product2.jpg",
-        badge: "New",
-    },
-    {
-        id: 9,
-        name: "Relaxed Fit Sweatshirt",
-        category: "Sweatshirt",
-        price: 999,
-        oldPrice: 1299,
-        image: "/images/products/product3.jpg",
-        badge: "",
-    },
-    {
-        id: 10,
-        name: "Premium Plain T-Shirt",
-        category: "T-Shirt",
-        price: 499,
-        oldPrice: 650,
-        image: "/images/products/product4.jpg",
-        badge: "",
-    },
-    {
-        id: 11,
-        name: "Signature Oversized Hoodie",
-        category: "Hoodie",
-        price: 1299,
-        oldPrice: 1599,
-        image: "/images/products/product5.jpg",
-        badge: "Bestseller",
-    },
-    {
-        id: 12,
-        name: "Streetwear Graphic Tee",
-        category: "T-Shirt",
-        price: 599,
-        oldPrice: 799,
-        image: "/images/products/product6.jpg",
-        badge: "",
-    },
-];
+const PRODUCTS_PER_PAGE = 12;
+
+const initialMeta: PaginationMeta = {
+    page: 1,
+    limit: PRODUCTS_PER_PAGE,
+    total: 0,
+    totalPages: 1,
+};
+
+type CategoryOption = {
+    id: string;
+    name: string;
+    slug: string;
+    depth: number;
+};
+
+type SortOption = "name-asc" | "newest" | "price-low" | "price-high";
+
+function isSortOption(value: string): value is SortOption {
+    return (
+        value === "name-asc" ||
+        value === "newest" ||
+        value === "price-low" ||
+        value === "price-high"
+    );
+}
+
+function flattenCategories(
+    categories: CategoryListItem[],
+    depth = 0,
+): CategoryOption[] {
+    return categories.flatMap((category) => [
+        {
+            id: category.id,
+            name: category.name,
+            slug: category.slug,
+            depth,
+        },
+        ...(category.children?.length
+            ? flattenCategories(category.children, depth + 1)
+            : []),
+    ]);
+}
+
+function getSortParams(sort: SortOption) {
+    switch (sort) {
+        case "newest":
+            return { sortBy: "createdAt" as const, sortOrder: "desc" as const };
+        case "price-low":
+            return { sortBy: "price" as const, sortOrder: "asc" as const };
+        case "price-high":
+            return { sortBy: "price" as const, sortOrder: "desc" as const };
+        default:
+            return { sortBy: "name" as const, sortOrder: "asc" as const };
+    }
+}
+
+function formatProductPrice(product: StoreProduct): string {
+    return product.minPrice === product.maxPrice
+        ? formatPrice(product.minPrice)
+        : `${formatPrice(product.minPrice)} - ${formatPrice(product.maxPrice)}`;
+}
+
+function getProductDiscount(
+    product: StoreProduct,
+): { compareAtPrice: number; percentage: number } | null {
+    const compareAtPrice = product.compareAtPrice;
+    if (
+        typeof compareAtPrice !== "number" ||
+        !Number.isFinite(compareAtPrice) ||
+        compareAtPrice <= product.minPrice
+    ) {
+        return null;
+    }
+
+    return {
+        compareAtPrice,
+        percentage: Math.round(
+            ((compareAtPrice - product.minPrice) / compareAtPrice) * 100,
+        ),
+    };
+}
+
+function getVariantOptions(
+    product: ProductDetails,
+    variant: ProductDetails["variants"][number],
+): { name: string; value: string }[] {
+    const orderedVariants = [...product.variants].sort(
+        (first, second) => first.position - second.position,
+    );
+    const variantIndex = orderedVariants.findIndex(
+        (item) => item.id === variant.id,
+    );
+    const combinationCount = product.productOptions.reduce(
+        (total, option) => total * option.values.length,
+        1,
+    );
+    const canInferByPosition =
+        combinationCount === orderedVariants.length && variantIndex >= 0;
+    const inferredValues: (string | undefined)[] = Array(
+        product.productOptions.length,
+    ).fill(undefined);
+
+    if (canInferByPosition) {
+        let remainingIndex = variantIndex;
+        for (
+            let optionIndex = product.productOptions.length - 1;
+            optionIndex >= 0;
+            optionIndex -= 1
+        ) {
+            const option = product.productOptions[optionIndex];
+            const valuesCount = option.values.length;
+            if (valuesCount === 0) continue;
+
+            inferredValues[optionIndex] =
+                option.values[remainingIndex % valuesCount]?.value;
+            remainingIndex = Math.floor(remainingIndex / valuesCount);
+        }
+    }
+
+    return product.productOptions.flatMap((option, index) => {
+        const attributeName = Object.keys(variant.attributes).find(
+            (name) => name.trim().toLowerCase() === option.name.trim().toLowerCase(),
+        );
+        const value =
+            (attributeName ? variant.attributes[attributeName] : undefined) ??
+            inferredValues[index] ??
+            option.values[0]?.value;
+
+        return value ? [{ name: option.name, value }] : [];
+    });
+}
+
+function getVisiblePages(
+    currentPage: number,
+    totalPages: number,
+): (number | "ellipsis")[] {
+    if (totalPages <= 5) {
+        return Array.from({ length: totalPages }, (_, index) => index + 1);
+    }
+    if (currentPage <= 3) {
+        return [1, 2, 3, 4, "ellipsis", totalPages];
+    }
+    if (currentPage >= totalPages - 2) {
+        return [
+            1,
+            "ellipsis",
+            totalPages - 3,
+            totalPages - 2,
+            totalPages - 1,
+            totalPages,
+        ];
+    }
+    return [
+        1,
+        "ellipsis",
+        currentPage - 1,
+        currentPage,
+        currentPage + 1,
+        "ellipsis",
+        totalPages,
+    ];
+}
 
 export default function ProductsPage() {
     const [search, setSearch] = useState("");
-    const [selectedCategory, setSelectedCategory] = useState("All");
-    const [sort, setSort] = useState("featured");
-    const [maxPrice, setMaxPrice] = useState(2500);
+    const [searchTerm, setSearchTerm] = useState("");
+    const [categories, setCategories] = useState<CategoryOption[]>([]);
+    const [categoriesError, setCategoriesError] = useState("");
+    const [selectedCategory, setSelectedCategory] = useState("");
+    const [sort, setSort] = useState<SortOption>("name-asc");
+    const [minPrice, setMinPrice] = useState("");
+    const [maxPrice, setMaxPrice] = useState("2500");
     const [page, setPage] = useState(1);
     const [mobileFilters, setMobileFilters] = useState(false);
-    const [cartCount, setCartCount] = useState(0);
-
-    const productsPerPage = 9;
-
-    const filteredProducts = useMemo(() => {
-        let result = products.filter((product) => {
-            const matchesSearch = product.name
-                .toLowerCase()
-                .includes(search.toLowerCase());
-
-            const matchesCategory =
-                selectedCategory === "All" ||
-                product.category === selectedCategory;
-
-            const matchesPrice = product.price <= maxPrice;
-
-            return matchesSearch && matchesCategory && matchesPrice;
-        });
-
-        if (sort === "price-low") {
-            result = [...result].sort((a, b) => a.price - b.price);
-        } else if (sort === "price-high") {
-            result = [...result].sort((a, b) => b.price - a.price);
-        } else if (sort === "newest") {
-            result = [...result].reverse();
-        }
-
-        return result;
-    }, [search, selectedCategory, maxPrice, sort]);
-
-    const totalPages = Math.max(
-        1,
-        Math.ceil(filteredProducts.length / productsPerPage),
-    );
-
-    const currentProducts = filteredProducts.slice(
-        (page - 1) * productsPerPage,
-        page * productsPerPage,
-    );
+    const [cartMessage, setCartMessage] = useState("");
+    const [addingProductId, setAddingProductId] = useState("");
+    const {
+        addItem,
+        itemCount,
+        isLoading: isCartLoading,
+        isMutating,
+    } = useCart();
+    const [products, setProducts] = useState<StoreProduct[]>([]);
+    const [meta, setMeta] = useState(initialMeta);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [refreshKey, setRefreshKey] = useState(0);
 
     const selectCategory = (category: string) => {
         setSelectedCategory(category);
@@ -179,9 +224,161 @@ export default function ProductsPage() {
 
     const clearFilters = () => {
         setSearch("");
-        setSelectedCategory("All");
-        setMaxPrice(2500);
-        setSort("featured");
+        setSelectedCategory("");
+        setMinPrice("");
+        setMaxPrice("2500");
+        setSort("name-asc");
+        setPage(1);
+    };
+
+    const handleAddToCart = async (product: StoreProduct) => {
+        setCartMessage("");
+        setAddingProductId(product.id);
+        try {
+            const details = await getStoreProductById(product.id);
+            const orderedVariants = [...details.variants].sort(
+                (first, second) => first.position - second.position,
+            );
+            const defaultVariant = orderedVariants.find(
+                (item) => item.id === product.defaultVariantId,
+            );
+            const variant =
+                (defaultVariant && defaultVariant.stockQuantity > 0
+                    ? defaultVariant
+                    : undefined) ??
+                orderedVariants.find((item) => item.stockQuantity > 0) ??
+                defaultVariant ??
+                orderedVariants[0];
+
+            if (!variant) {
+                throw new Error("This product has no available variant.");
+            }
+            if (variant.stockQuantity < 1) {
+                throw new Error("This product is out of stock.");
+            }
+
+            await addItem({
+                variantId: variant.id,
+                quantity: 1,
+                image: product.image ?? details.images[0]?.url ?? null,
+                variant: {
+                    id: variant.id,
+                    sku: variant.sku,
+                    price: variant.price,
+                    compareAtPrice: variant.compareAtPrice,
+                    stockQuantity: variant.stockQuantity,
+                    product: {
+                        id: details.id,
+                        name: details.name,
+                        slug: details.slug,
+                    },
+                    options: getVariantOptions(details, variant),
+                },
+            });
+            setCartMessage(`${product.name} added to your cart.`);
+        } catch (caught) {
+            setCartMessage(
+                caught instanceof Error
+                    ? caught.message
+                    : "Unable to add this item to your cart.",
+            );
+        } finally {
+            setAddingProductId("");
+        }
+    };
+
+    useEffect(() => {
+        const timeout = window.setTimeout(() => {
+            setSearchTerm(search.trim());
+        }, 300);
+        return () => window.clearTimeout(timeout);
+    }, [search]);
+
+    useEffect(() => {
+        let isCurrentRequest = true;
+
+        async function loadCategories() {
+            setCategoriesError("");
+            try {
+                const result = await getCategories(1, 100);
+                if (isCurrentRequest) {
+                    setCategories(flattenCategories(result.categories));
+                }
+            } catch (caught) {
+                if (!isCurrentRequest) return;
+                setCategoriesError(
+                    caught instanceof Error
+                        ? caught.message
+                        : "Unable to load product categories.",
+                );
+            }
+        }
+
+        void loadCategories();
+        return () => {
+            isCurrentRequest = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        let isCurrentRequest = true;
+
+        async function loadProducts() {
+            setLoading(true);
+            setError("");
+
+            try {
+                const result = await getStoreProducts({
+                    searchTerm,
+                    categorySlug: selectedCategory,
+                    minPrice,
+                    maxPrice,
+                    page,
+                    limit: PRODUCTS_PER_PAGE,
+                    ...getSortParams(sort),
+                });
+                if (!isCurrentRequest) return;
+
+                setProducts(result.products);
+                setMeta(result.meta);
+                setPage(
+                    Math.min(
+                        result.meta.page,
+                        Math.max(1, result.meta.totalPages),
+                    ),
+                );
+            } catch (caught) {
+                if (!isCurrentRequest) return;
+                setError(
+                    caught instanceof Error
+                        ? caught.message
+                        : "Unable to load products.",
+                );
+            } finally {
+                if (isCurrentRequest) setLoading(false);
+            }
+        }
+
+        void loadProducts();
+        return () => {
+            isCurrentRequest = false;
+        };
+    }, [searchTerm, selectedCategory, minPrice, maxPrice, page, sort, refreshKey]);
+
+    const totalPages = Math.max(1, meta.totalPages);
+    const selectedCategoryName =
+        categories.find((category) => category.slug === selectedCategory)
+            ?.name ?? "All Products";
+    const setSearchAndResetPage = (value: string) => {
+        setSearch(value);
+        setPage(1);
+    };
+    const setMinPriceAndResetPage = (value: string) => {
+        setMinPrice(value);
+        setPage(1);
+    };
+    const setMaxPriceAndResetPage = (value: string) => {
+        setMaxPrice(value);
         setPage(1);
     };
 
@@ -195,7 +392,7 @@ export default function ProductsPage() {
                     </p>
 
                     <h1 className="text-3xl font-bold uppercase tracking-[0.15em] sm:text-5xl">
-                        {selectedCategory}
+                        {selectedCategoryName}
                     </h1>
 
                     <p className="mt-3 text-sm text-gray-500">
@@ -208,9 +405,11 @@ export default function ProductsPage() {
                 {/* Toolbar */}
                 <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h2 className="text-lg font-semibold">All Products</h2>
+                        <h2 className="text-lg font-semibold">
+                            {selectedCategoryName}
+                        </h2>
                         <p className="mt-1 text-xs text-gray-500">
-                            Showing {filteredProducts.length} products
+                            Showing {meta.total} products
                         </p>
                     </div>
 
@@ -230,12 +429,14 @@ export default function ProductsPage() {
                             <select
                                 value={sort}
                                 onChange={(e) => {
-                                    setSort(e.target.value);
-                                    setPage(1);
+                                    if (isSortOption(e.target.value)) {
+                                        setSort(e.target.value);
+                                        setPage(1);
+                                    }
                                 }}
                                 className="max-w-[125px] bg-transparent text-sm outline-none"
                             >
-                                <option value="featured">Featured</option>
+                                <option value="name-asc">Name: A to Z</option>
                                 <option value="newest">Newest</option>
                                 <option value="price-low">
                                     Price: Low to High
@@ -253,82 +454,173 @@ export default function ProductsPage() {
                     {/* Desktop sidebar */}
                     <aside className="hidden lg:block">
                         <FilterPanel
+                            categories={categories}
                             search={search}
-                            setSearch={setSearch}
+                            setSearch={setSearchAndResetPage}
                             selectedCategory={selectedCategory}
                             selectCategory={selectCategory}
+                            minPrice={minPrice}
+                            setMinPrice={setMinPriceAndResetPage}
                             maxPrice={maxPrice}
-                            setMaxPrice={setMaxPrice}
+                            setMaxPrice={setMaxPriceAndResetPage}
                             clearFilters={clearFilters}
                         />
                     </aside>
 
                     {/* Product grid */}
                     <section>
-                        {currentProducts.length > 0 ? (
-                            <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:gap-5">
-                                {currentProducts.map((product) => (
-                                    <article
-                                        key={product.id}
-                                        className="group overflow-hidden rounded-lg border border-gray-200 bg-white transition duration-300 hover:border-gray-400 hover:shadow-lg"
-                                    >
-                                        <Link
-                                            href={`/products/${product.id}`}
-                                            className="relative block aspect-[4/5] overflow-hidden bg-gray-100"
+                        {categoriesError && (
+                            <p
+                                role="alert"
+                                className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                            >
+                                Product categories could not be loaded:{" "}
+                                {categoriesError}
+                            </p>
+                        )}
+                        {loading ? (
+                            <div>
+                                <span role="status" className="sr-only">
+                                    Loading products
+                                </span>
+                                <div
+                                    aria-hidden="true"
+                                    className="grid grid-cols-2 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:gap-5"
+                                >
+                                    {Array.from({ length: 6 }, (_, index) => (
+                                        <article
+                                            key={index}
+                                            className="overflow-hidden rounded-lg border border-gray-200 bg-white"
                                         >
-                                            <Image
-                                                src={product.image}
-                                                alt={product.name}
-                                                fill
-                                                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                                                className="object-cover transition duration-500 group-hover:scale-105"
-                                            />
+                                            <Skeleton className="aspect-[4/5] w-full rounded-none bg-gray-200" />
+                                            <div className="space-y-3 p-3 sm:p-4">
+                                                <Skeleton className="h-3 w-1/3 bg-gray-200" />
+                                                <Skeleton className="h-10 w-full bg-gray-200" />
+                                                <Skeleton className="h-5 w-1/2 bg-gray-200" />
+                                                <Skeleton className="h-10 w-full bg-gray-200" />
+                                            </div>
+                                        </article>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : error ? (
+                            <div
+                                role="alert"
+                                className="flex min-h-80 flex-col items-center justify-center rounded-lg border border-red-200 bg-red-50 p-6 text-center text-sm text-red-800"
+                            >
+                                <AlertCircle className="mb-3 size-6" />
+                                <p>{error}</p>
+                                <button
+                                    onClick={() =>
+                                        setRefreshKey((current) => current + 1)
+                                    }
+                                    className="mt-4 font-semibold underline underline-offset-4"
+                                >
+                                    Try again
+                                </button>
+                            </div>
+                        ) : products.length > 0 ? (
+                            <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:gap-5">
+                                {products.map((product) => {
+                                    const discount =
+                                        getProductDiscount(product);
 
-                                            {product.badge && (
-                                                <span className="absolute left-3 top-3 rounded-sm bg-black px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white">
-                                                    {product.badge}
-                                                </span>
-                                            )}
-                                        </Link>
-
-                                        <div className="p-3 sm:p-4">
-                                            <p className="mb-1 text-[10px] uppercase tracking-widest text-gray-400">
-                                                {product.category}
-                                            </p>
-
+                                    return (
+                                        <article
+                                            key={product.id}
+                                            className="group overflow-hidden rounded-lg border border-gray-200 bg-white transition duration-300 hover:border-gray-400 hover:shadow-lg"
+                                        >
                                             <Link
                                                 href={`/products/${product.id}`}
+                                                className="relative block aspect-[4/5] overflow-hidden bg-gray-100"
                                             >
-                                                <h3 className="line-clamp-2 min-h-10 text-xs font-semibold leading-5 text-gray-900 transition hover:text-gray-500 sm:text-sm">
-                                                    {product.name}
-                                                </h3>
+                                                {product.image ? (
+                                                    // eslint-disable-next-line @next/next/no-img-element -- Product images are hosted by the API.
+                                                    <img
+                                                        src={product.image}
+                                                        alt={product.name}
+                                                        loading="lazy"
+                                                        decoding="async"
+                                                        className="size-full object-cover transition duration-500 group-hover:scale-105"
+                                                    />
+                                                ) : (
+                                                    <span className="flex size-full items-center justify-center text-gray-300">
+                                                        <ImageIcon className="size-10" />
+                                                    </span>
+                                                )}
+
+                                                {!product.inStock && (
+                                                    <span className="absolute left-3 top-3 rounded-sm bg-black px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white">
+                                                        Out of stock
+                                                    </span>
+                                                )}
                                             </Link>
 
-                                            <div className="mt-2 flex flex-wrap items-center gap-2">
-                                                <span className="text-sm font-bold">
-                                                    {formatPrice(product.price)}
-                                                </span>
-                                                <span className="text-xs text-gray-400 line-through">
-                                                    {formatPrice(
-                                                        product.oldPrice,
-                                                    )}
-                                                </span>
-                                            </div>
+                                            <div className="p-3 sm:p-4">
+                                                <p className="mb-1 text-[10px] uppercase tracking-widest text-gray-400">
+                                                    {product.category.name}
+                                                </p>
 
-                                            <button
-                                                onClick={() =>
-                                                    setCartCount(
-                                                        (count) => count + 1,
-                                                    )
-                                                }
-                                                className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-black text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-gray-800"
-                                            >
-                                                <ShoppingBag size={15} />
-                                                Add to Cart
-                                            </button>
-                                        </div>
-                                    </article>
-                                ))}
+                                                <Link
+                                                    href={`/products/${product.id}`}
+                                                >
+                                                    <h3 className="line-clamp-2 min-h-10 text-xs font-semibold leading-5 text-gray-900 transition hover:text-gray-500 sm:text-sm">
+                                                        {product.name}
+                                                    </h3>
+                                                </Link>
+
+                                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                                    <span className="text-sm font-bold">
+                                                        {formatProductPrice(
+                                                            product,
+                                                        )}
+                                                    </span>
+                                                    {discount && (
+                                                        <>
+                                                            <span className="text-xs text-gray-400 line-through">
+                                                                {formatPrice(
+                                                                    discount.compareAtPrice,
+                                                                )}
+                                                            </span>
+                                                            <span className="rounded-sm bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                                                                {
+                                                                    discount.percentage
+                                                                }
+                                                                % OFF
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                </div>
+
+                                                <button
+                                                    onClick={() =>
+                                                        void handleAddToCart(
+                                                            product,
+                                                        )
+                                                    }
+                                                    disabled={
+                                                        !product.inStock ||
+                                                        isCartLoading ||
+                                                        isMutating ||
+                                                        addingProductId ===
+                                                            product.id
+                                                    }
+                                                    className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-black text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300"
+                                                >
+                                                    <ShoppingBag size={15} />
+                                                    {!product.inStock
+                                                        ? "Out of Stock"
+                                                        : isCartLoading
+                                                          ? "Loading Cart..."
+                                                        : addingProductId ===
+                                                            product.id
+                                                          ? "Adding..."
+                                                          : "Add to Cart"}
+                                                </button>
+                                            </div>
+                                            </article>
+                                        );
+                                })}
                             </div>
                         ) : (
                             <div className="flex min-h-80 flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 text-center">
@@ -352,7 +644,7 @@ export default function ProductsPage() {
                         )}
 
                         {/* Pagination */}
-                        {filteredProducts.length > 0 && (
+                        {!loading && !error && products.length > 0 && (
                             <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-gray-200 pt-6">
                                 <p className="text-xs text-gray-500">
                                     Page {page} of {totalPages}
@@ -360,7 +652,7 @@ export default function ProductsPage() {
 
                                 <div className="flex items-center gap-1">
                                     <button
-                                        disabled={page === 1}
+                                        disabled={loading || page === 1}
                                         onClick={() =>
                                             setPage((p) => Math.max(1, p - 1))
                                         }
@@ -372,25 +664,42 @@ export default function ProductsPage() {
                                         </span>
                                     </button>
 
-                                    {Array.from(
-                                        { length: totalPages },
-                                        (_, i) => i + 1,
-                                    ).map((number) => (
-                                        <button
-                                            key={number}
-                                            onClick={() => setPage(number)}
-                                            className={`h-9 min-w-9 rounded-md border px-2 text-xs ${
-                                                page === number
-                                                    ? "border-black bg-black text-white"
-                                                    : "border-gray-300 hover:bg-gray-100"
-                                            }`}
-                                        >
-                                            {number}
-                                        </button>
-                                    ))}
+                                    {getVisiblePages(page, totalPages).map(
+                                        (pageNumber, index) =>
+                                            pageNumber === "ellipsis" ? (
+                                                <span
+                                                    key={`ellipsis-${index}`}
+                                                    aria-hidden="true"
+                                                    className="px-1 text-xs text-gray-500"
+                                                >
+                                                    ...
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    key={pageNumber}
+                                                    onClick={() =>
+                                                        setPage(pageNumber)
+                                                    }
+                                                    aria-current={
+                                                        page === pageNumber
+                                                            ? "page"
+                                                            : undefined
+                                                    }
+                                                    className={`h-9 min-w-9 rounded-md border px-2 text-xs ${
+                                                        page === pageNumber
+                                                            ? "border-black bg-black text-white"
+                                                            : "border-gray-300 hover:bg-gray-100"
+                                                    }`}
+                                                >
+                                                    {pageNumber}
+                                                </button>
+                                            ),
+                                    )}
 
                                     <button
-                                        disabled={page === totalPages}
+                                        disabled={
+                                            loading || page === totalPages
+                                        }
                                         onClick={() =>
                                             setPage((p) =>
                                                 Math.min(totalPages, p + 1),
@@ -408,7 +717,7 @@ export default function ProductsPage() {
                                 <div className="flex items-center gap-2 text-xs text-gray-500">
                                     <span>Per page</span>
                                     <span className="font-semibold text-gray-900">
-                                        {productsPerPage}
+                                        {PRODUCTS_PER_PAGE}
                                     </span>
                                 </div>
                             </div>
@@ -450,12 +759,15 @@ export default function ProductsPage() {
                     </div>
 
                     <FilterPanel
+                        categories={categories}
                         search={search}
-                        setSearch={setSearch}
+                        setSearch={setSearchAndResetPage}
                         selectedCategory={selectedCategory}
                         selectCategory={selectCategory}
+                        minPrice={minPrice}
+                        setMinPrice={setMinPriceAndResetPage}
                         maxPrice={maxPrice}
-                        setMaxPrice={setMaxPrice}
+                        setMaxPrice={setMaxPriceAndResetPage}
                         clearFilters={clearFilters}
                     />
 
@@ -469,12 +781,16 @@ export default function ProductsPage() {
             </div>
 
             {/* Cart indicator */}
-            {cartCount > 0 && (
+            {cartMessage && (
                 <div className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-lg bg-black px-5 py-3 text-sm text-white shadow-xl">
                     <ShoppingBag size={17} />
-                    {cartCount} item{cartCount !== 1 ? "s" : ""} added
+                    {cartMessage}
+                    <span className="sr-only">
+                        Cart has {itemCount} items.
+                    </span>
                     <button
-                        onClick={() => setCartCount(0)}
+                        onClick={() => setCartMessage("")}
+                        aria-label="Dismiss cart message"
                         className="ml-2 text-xs text-gray-300 underline"
                     >
                         Dismiss

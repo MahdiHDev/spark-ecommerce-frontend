@@ -4,6 +4,7 @@ import { Heart, Search, ShoppingBag } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { useCart } from "@/components/cart/CartProvider";
 import { CartDrawer } from "../common/CartDrawer";
 import { Profilemodel } from "../navbar/Profilemodel";
 
@@ -17,6 +18,7 @@ export const navLinks = [
 
 export function Navbar() {
     const [isCartOpen, setIsCartOpen] = useState(false);
+    const { itemCount } = useCart();
 
     return (
         <header className="sticky top-0 z-50 w-full bg-primary text-white border-b border-gray-100">
@@ -63,10 +65,15 @@ export function Navbar() {
                 <div className="flex shrink-0 items-center gap-1">
                     <button
                         onClick={() => setIsCartOpen(true)}
-                        aria-label="Open shopping cart"
-                        className=" size-10 shrink-0 items-center justify-center p-0 text-white transition hover:text-zinc-300 hidden lg:flex"
+                        aria-label={`Open shopping cart${itemCount > 0 ? `, ${itemCount} items` : ""}`}
+                        className="relative hidden size-10 shrink-0 items-center justify-center p-0 text-white transition hover:text-zinc-300 lg:flex"
                     >
                         <ShoppingBag size={21} />
+                        {itemCount > 0 && (
+                            <span className="absolute right-0 top-0 flex size-4 items-center justify-center rounded-full bg-orange-500 text-[10px] font-semibold text-white">
+                                {itemCount > 99 ? "99+" : itemCount}
+                            </span>
+                        )}
                     </button>
 
                     <button

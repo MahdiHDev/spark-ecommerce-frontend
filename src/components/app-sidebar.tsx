@@ -44,7 +44,7 @@ const data = {
                 },
                 {
                     title: "Collections",
-                    url: "#",
+                    url: "/dashboard/collection",
                 },
             ],
         },
@@ -60,8 +60,8 @@ const data = {
             ],
         },
         {
-            title: "Customers",
-            url: "#",
+            title: "Users",
+            url: "/dashboard/users",
             icon: <Users2 />,
             // items: [],
         },
@@ -69,16 +69,7 @@ const data = {
             title: "Settings",
             url: "#",
             icon: <Settings2Icon />,
-            items: [
-                {
-                    title: "General",
-                    url: "#",
-                },
-                {
-                    title: "Profile Management",
-                    url: "#",
-                },
-            ],
+            isDisabled: true,
         },
         {
             title: "Homepage",

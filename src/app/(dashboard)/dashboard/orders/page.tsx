@@ -2,6 +2,14 @@
 
 import { Button } from "@/components/ui/button";
 import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import {
     Pagination,
     PaginationContent,
     PaginationEllipsis,
@@ -12,12 +20,21 @@ import {
 } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PaginationMeta } from "@/types/api.types";
-import { AlertCircle, LoaderCircle, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+    AlertCircle,
+    Eye,
+    LoaderCircle,
+    Package,
+    RefreshCw,
+    Search,
+    X,
+} from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
     getOrders,
     updateOrderStatus,
     type AdminOrder,
+    type OrderFilters,
 } from "./_actions";
 import {
     isOrderStatus,
@@ -27,6 +44,11 @@ import {
 
 const PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+const INITIAL_FILTERS: OrderFilters = {
+    searchTerm: "",
+    status: "",
+    userId: "",
+};
 
 const initialMeta: PaginationMeta = {
     page: 1,
@@ -102,12 +124,15 @@ export default function OrdersPage() {
     const [meta, setMeta] = useState(initialMeta);
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(PAGE_SIZE);
+    const [draftFilters, setDraftFilters] = useState(INITIAL_FILTERS);
+    const [filters, setFilters] = useState(INITIAL_FILTERS);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [actionError, setActionError] = useState("");
     const [notice, setNotice] = useState("");
     const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
     const [refreshKey, setRefreshKey] = useState(0);
+    const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
 
     useEffect(() => {
         let isCurrentRequest = true;
@@ -117,7 +142,7 @@ export default function OrdersPage() {
             setError("");
 
             try {
-                const response = await getOrders(page, limit);
+                const response = await getOrders(page, limit, filters);
                 if (!isCurrentRequest) return;
 
                 setOrders(response.orders);
@@ -144,9 +169,25 @@ export default function OrdersPage() {
         return () => {
             isCurrentRequest = false;
         };
-    }, [page, limit, refreshKey]);
+    }, [page, limit, refreshKey, filters]);
 
     const totalPages = Math.max(1, meta.totalPages);
+
+    function applyFilters(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setFilters({
+            searchTerm: draftFilters.searchTerm.trim(),
+            status: draftFilters.status,
+            userId: draftFilters.userId.trim(),
+        });
+        setPage(1);
+    }
+
+    function clearFilters() {
+        setDraftFilters(INITIAL_FILTERS);
+        setFilters(INITIAL_FILTERS);
+        setPage(1);
+    }
 
     async function handleStatusChange(
         order: AdminOrder,
@@ -166,6 +207,11 @@ export default function OrdersPage() {
                         ? updatedOrder
                         : currentOrder,
                 ),
+            );
+            setSelectedOrder((currentOrder) =>
+                currentOrder?.id === updatedOrder.id
+                    ? updatedOrder
+                    : currentOrder,
             );
             setNotice(
                 `Order ${updatedOrder.orderNumber} updated to ${statusLabels[updatedOrder.status]}.`,
@@ -189,7 +235,7 @@ export default function OrdersPage() {
                         Orders
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Review orders and update their fulfillment status.
+                        Search, filter, and update your order fulfillment.
                     </p>
                 </div>
                 <Button
@@ -204,6 +250,96 @@ export default function OrdersPage() {
                     Refresh
                 </Button>
             </div>
+
+            <form
+                onSubmit={applyFilters}
+                className="space-y-4 rounded-lg border bg-card p-4 md:p-5"
+            >
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="space-y-2 sm:col-span-2">
+                        <label
+                            htmlFor="orders-search"
+                            className="text-sm font-medium"
+                        >
+                            Search orders
+                        </label>
+                        <input
+                            id="orders-search"
+                            value={draftFilters.searchTerm}
+                            onChange={(event) =>
+                                setDraftFilters((current) => ({
+                                    ...current,
+                                    searchTerm: event.target.value,
+                                }))
+                            }
+                            placeholder="Order number, customer name, or email"
+                            className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <label
+                            htmlFor="orders-status-filter"
+                            className="text-sm font-medium"
+                        >
+                            Status
+                        </label>
+                        <select
+                            id="orders-status-filter"
+                            value={draftFilters.status}
+                            onChange={(event) => {
+                                const status = event.target.value;
+                                setDraftFilters((current) => ({
+                                    ...current,
+                                    status: isOrderStatus(status) ? status : "",
+                                }));
+                            }}
+                            className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            <option value="">All statuses</option>
+                            {ORDER_STATUSES.map((status) => (
+                                <option key={status} value={status}>
+                                    {statusLabels[status]}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="space-y-2">
+                        <label
+                            htmlFor="orders-customer-id-filter"
+                            className="text-sm font-medium"
+                        >
+                            Customer ID
+                        </label>
+                        <input
+                            id="orders-customer-id-filter"
+                            value={draftFilters.userId}
+                            onChange={(event) =>
+                                setDraftFilters((current) => ({
+                                    ...current,
+                                    userId: event.target.value,
+                                }))
+                            }
+                            placeholder="Filter by customer ID"
+                            className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                    </div>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={clearFilters}
+                        disabled={loading}
+                    >
+                        <X aria-hidden="true" />
+                        Clear
+                    </Button>
+                    <Button type="submit" disabled={loading}>
+                        <Search aria-hidden="true" />
+                        Apply filters
+                    </Button>
+                </div>
+            </form>
 
             {(error || actionError || notice) && (
                 <div className="space-y-2" aria-live="polite">
@@ -244,7 +380,7 @@ export default function OrdersPage() {
 
             <section className="overflow-hidden rounded-lg border bg-card">
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[1050px] text-left text-sm">
+                    <table className="w-full min-w-[1150px] text-left text-sm">
                         <thead className="border-b bg-muted/40 text-muted-foreground">
                             <tr>
                                 <th className="px-5 py-3 font-medium">Order</th>
@@ -258,6 +394,9 @@ export default function OrdersPage() {
                                 <th className="px-5 py-3 font-medium">Status</th>
                                 <th className="px-5 py-3 font-medium">
                                     Update status
+                                </th>
+                                <th className="px-5 py-3 font-medium">
+                                    Details
                                 </th>
                             </tr>
                         </thead>
@@ -281,7 +420,7 @@ export default function OrdersPage() {
                             ) : error ? (
                                 <tr>
                                     <td
-                                        colSpan={6}
+                                        colSpan={7}
                                         className="px-5 py-12 text-center text-muted-foreground"
                                     >
                                         Orders could not be loaded.
@@ -290,14 +429,18 @@ export default function OrdersPage() {
                             ) : orders.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan={6}
+                                        colSpan={7}
                                         className="px-5 py-14 text-center"
                                     >
                                         <p className="font-medium">
                                             No orders found
                                         </p>
                                         <p className="mt-1 text-sm text-muted-foreground">
-                                            New orders will appear here.
+                                            {filters.searchTerm ||
+                                            filters.status ||
+                                            filters.userId
+                                                ? "No orders match your search or filters."
+                                                : "New orders will appear here."}
                                         </p>
                                     </td>
                                 </tr>
@@ -439,6 +582,19 @@ export default function OrdersPage() {
                                                     )}
                                                 </div>
                                             </td>
+                                            <td className="px-5 py-4">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        setSelectedOrder(order)
+                                                    }
+                                                >
+                                                    <Eye aria-hidden="true" />
+                                                    View
+                                                </Button>
+                                            </td>
                                         </tr>
                                     );
                                 })
@@ -558,6 +714,273 @@ export default function OrdersPage() {
                     </div>
                 </div>
             </section>
+
+            <Dialog
+                open={selectedOrder !== null}
+                onOpenChange={(open) => {
+                    if (!open) setSelectedOrder(null);
+                }}
+            >
+                {selectedOrder && (
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+                        <DialogHeader className="pr-8">
+                            <DialogTitle className="text-lg">
+                                Order {selectedOrder.orderNumber}
+                            </DialogTitle>
+                            <DialogDescription>
+                                Placed {formatDate(selectedOrder.createdAt)}
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="space-y-6">
+                            <section aria-label="Order status and customer">
+                                <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+                                    <div>
+                                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                            Order status
+                                        </p>
+                                        <span
+                                            className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusStyles[selectedOrder.status]}`}
+                                        >
+                                            {statusLabels[selectedOrder.status]}
+                                        </span>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                            Customer
+                                        </p>
+                                        <p className="mt-2 font-medium">
+                                            {selectedOrder.user?.name ??
+                                                selectedOrder.shippingName}
+                                        </p>
+                                        <p className="text-sm text-muted-foreground">
+                                            {selectedOrder.user?.email ?? "—"}
+                                        </p>
+                                        {selectedOrder.user?.id && (
+                                            <p className="mt-1 break-all text-xs text-muted-foreground">
+                                                Customer ID:{" "}
+                                                {selectedOrder.user.id}
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section aria-labelledby="order-items-heading">
+                                <h3
+                                    id="order-items-heading"
+                                    className="mb-3 font-semibold"
+                                >
+                                    Items ({selectedOrder.items.length})
+                                </h3>
+                                <div className="divide-y rounded-lg border">
+                                    {selectedOrder.items.map((item) => (
+                                        <div
+                                            key={item.id}
+                                            className="grid gap-4 p-4 sm:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] sm:items-center"
+                                        >
+                                            <div className="aspect-square w-full max-w-[320px] overflow-hidden rounded-lg border bg-muted/20">
+                                                {item.image ? (
+                                                    // eslint-disable-next-line @next/next/no-img-element -- Product images are provided by the API.
+                                                    <img
+                                                        src={item.image}
+                                                        alt={item.productName}
+                                                        width={320}
+                                                        height={320}
+                                                        loading="lazy"
+                                                        decoding="async"
+                                                        className="size-full object-contain"
+                                                    />
+                                                ) : (
+                                                    <div
+                                                        aria-label={`${item.productName} has no image`}
+                                                        className="flex size-full items-center justify-center text-muted-foreground"
+                                                    >
+                                                        <Package className="size-10" />
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="font-medium">
+                                                    {item.productName}
+                                                </p>
+                                                <p className="mt-1 text-sm text-muted-foreground">
+                                                    SKU: {item.sku}
+                                                </p>
+                                                <p className="mt-3 text-sm text-muted-foreground">
+                                                    {formatCurrency(
+                                                        item.unitPrice,
+                                                    )}{" "}
+                                                    × {item.quantity}
+                                                </p>
+                                                <p className="mt-2 text-lg font-semibold tabular-nums">
+                                                    {formatCurrency(item.totalPrice)}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+
+                            <div className="grid gap-6 sm:grid-cols-2">
+                                <section aria-labelledby="shipping-heading">
+                                    <h3
+                                        id="shipping-heading"
+                                        className="mb-3 font-semibold"
+                                    >
+                                        Shipping
+                                    </h3>
+                                    <div className="space-y-1 rounded-lg border p-4 text-sm">
+                                        <p className="font-medium">
+                                            {selectedOrder.shippingName}
+                                        </p>
+                                        <p>{selectedOrder.shippingPhone}</p>
+                                        <p className="text-muted-foreground">
+                                            {selectedOrder.shippingAddress}
+                                            {selectedOrder.shippingCity
+                                                ? `, ${selectedOrder.shippingCity}`
+                                                : ""}
+                                            {selectedOrder.shippingPostalCode
+                                                ? ` ${selectedOrder.shippingPostalCode}`
+                                                : ""}
+                                            {selectedOrder.shippingCountry
+                                                ? `, ${selectedOrder.shippingCountry}`
+                                                : ""}
+                                        </p>
+                                    </div>
+                                </section>
+
+                                <section aria-labelledby="payment-heading">
+                                    <h3
+                                        id="payment-heading"
+                                        className="mb-3 font-semibold"
+                                    >
+                                        Payment
+                                    </h3>
+                                    {selectedOrder.payments.length ? (
+                                        <div className="space-y-3">
+                                            {selectedOrder.payments.map(
+                                                (payment) => (
+                                                    <div
+                                                        key={payment.id}
+                                                        className="rounded-lg border p-4 text-sm"
+                                                    >
+                                                        <div className="flex items-start justify-between gap-3">
+                                                            <div>
+                                                                <p className="font-medium">
+                                                                    {payment.method.replaceAll(
+                                                                        "_",
+                                                                        " ",
+                                                                    )}
+                                                                </p>
+                                                                {payment.provider && (
+                                                                    <p className="text-xs text-muted-foreground">
+                                                                        {
+                                                                            payment.provider
+                                                                        }
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                            <span className="rounded-full bg-muted px-2 py-1 text-xs">
+                                                                {payment.status}
+                                                            </span>
+                                                        </div>
+                                                        <p className="mt-2 font-medium tabular-nums">
+                                                            {formatCurrency(
+                                                                payment.amount,
+                                                            )}
+                                                        </p>
+                                                        {payment.transactionId && (
+                                                            <p className="mt-1 break-all text-xs text-muted-foreground">
+                                                                Transaction:{" "}
+                                                                {
+                                                                    payment.transactionId
+                                                                }
+                                                            </p>
+                                                        )}
+                                                        {payment.paidAt && (
+                                                            <p className="mt-1 text-xs text-muted-foreground">
+                                                                Paid{" "}
+                                                                {formatDate(
+                                                                    payment.paidAt,
+                                                                )}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                ),
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+                                            No payment records.
+                                        </p>
+                                    )}
+                                </section>
+                            </div>
+
+                            <section aria-labelledby="order-total-heading">
+                                <h3
+                                    id="order-total-heading"
+                                    className="mb-3 font-semibold"
+                                >
+                                    Order total
+                                </h3>
+                                <dl className="space-y-2 rounded-lg border p-4 text-sm">
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-muted-foreground">
+                                            Subtotal
+                                        </dt>
+                                        <dd className="tabular-nums">
+                                            {formatCurrency(
+                                                selectedOrder.subtotal,
+                                            )}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-muted-foreground">
+                                            Discount
+                                        </dt>
+                                        <dd className="tabular-nums">
+                                            −
+                                            {formatCurrency(
+                                                selectedOrder.discountTotal,
+                                            )}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-muted-foreground">
+                                            Shipping
+                                        </dt>
+                                        <dd className="tabular-nums">
+                                            {formatCurrency(
+                                                selectedOrder.shippingFee,
+                                            )}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-muted-foreground">
+                                            Tax
+                                        </dt>
+                                        <dd className="tabular-nums">
+                                            {formatCurrency(selectedOrder.tax)}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-4 border-t pt-2 font-semibold">
+                                        <dt>Total</dt>
+                                        <dd className="tabular-nums">
+                                            {formatCurrency(
+                                                selectedOrder.grandTotal,
+                                            )}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </section>
+                        </div>
+
+                        <DialogFooter showCloseButton />
+                    </DialogContent>
+                )}
+            </Dialog>
         </main>
     );
 }

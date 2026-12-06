@@ -4,6 +4,7 @@ import { LoginFormValues, loginSchema } from "@/zod/auth.validation";
 import { Button } from "@/components/ui/button";
 import { loginAction } from "@/app/(auth)/login/_action";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { AUTH_STATE_CHANGED_EVENT } from "@/hooks/useProfileUser";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -44,6 +45,7 @@ const LoginForm = ({ redirectPath }: LoginFormProps) => {
                 return;
             }
 
+            window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
             router.push(redirectPath || "/");
             router.refresh();
         } catch {

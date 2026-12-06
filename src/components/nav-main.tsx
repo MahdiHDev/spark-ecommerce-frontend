@@ -15,7 +15,7 @@ import {
     SidebarMenuSubButton,
     SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 
 export function NavMain({
@@ -26,6 +26,7 @@ export function NavMain({
         url: string;
         icon?: React.ReactNode;
         isActive?: boolean;
+        isDisabled?: boolean;
         items?: {
             title: string;
             url: string;
@@ -37,7 +38,23 @@ export function NavMain({
             <SidebarGroupLabel>STORE MANAGEMENT</SidebarGroupLabel>
             <SidebarMenu>
                 {items.map((item) =>
-                    item.items?.length ? (
+                    item.isDisabled ? (
+                        <SidebarMenuItem key={item.title}>
+                            <SidebarMenuButton
+                                disabled
+                                aria-label={`${item.title}, coming soon`}
+                                tooltip={`${item.title} (coming soon)`}
+                                className="cursor-not-allowed opacity-60"
+                            >
+                                {item.icon}
+                                <span>{item.title}</span>
+                                <LockKeyhole
+                                    aria-hidden="true"
+                                    className="ml-auto"
+                                />
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    ) : item.items?.length ? (
                         <Collapsible
                             key={item.title}
                             defaultOpen={item.isActive}

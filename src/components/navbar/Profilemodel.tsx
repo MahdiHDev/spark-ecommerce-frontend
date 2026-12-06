@@ -12,11 +12,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { logoutAction } from "@/services/auth.services";
 import { getInitials } from "@/lib/getInitials";
-import { useProfileUser } from "@/hooks/useProfileUser";
+import {
+    AUTH_STATE_CHANGED_EVENT,
+    useProfileUser,
+} from "@/hooks/useProfileUser";
 import {
     LayoutDashboard,
     LogIn,
     LogOut,
+    MapPin,
     Settings,
     ShoppingBag,
     UserPlus,
@@ -43,6 +47,7 @@ export function Profilemodel() {
 
         try {
             await logoutAction();
+            window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
             clearUser();
             router.replace("/");
             router.refresh();
@@ -119,6 +124,15 @@ export function Profilemodel() {
                                 >
                                     <Settings className="size-4" />
                                     Settings
+                                </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem>
+                                <Link
+                                    href="/address"
+                                    className="flex w-full items-center gap-2"
+                                >
+                                    <MapPin className="size-4" />
+                                    Shipping address
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem>
