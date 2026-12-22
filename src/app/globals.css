@@ -5,6 +5,17 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
+    --animate-wave: wave 1.4s ease-in-out infinite;
+
+    @keyframes wave {
+        0% {
+            background-position: 150% 0;
+        }
+        100% {
+            background-position: -150% 0;
+        }
+    }
+
     /* Brand colors */
     --color-primary: #111111;
     --color-secondary: #dc2626;

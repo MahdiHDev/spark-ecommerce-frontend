@@ -46,6 +46,10 @@ const data = {
                     title: "Collections",
                     url: "/dashboard/collection",
                 },
+                {
+                    title: "Banners",
+                    url: "/dashboard/banners",
+                },
             ],
         },
         {

@@ -21,6 +21,7 @@ import {
     X,
 } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
     getStoreProducts,
@@ -192,8 +193,10 @@ function getVisiblePages(
 }
 
 export default function ProductsPage() {
-    const [search, setSearch] = useState("");
-    const [searchTerm, setSearchTerm] = useState("");
+    const searchParams = useSearchParams();
+    const searchFromUrl = searchParams.get("searchTerm") ?? "";
+    const [search, setSearch] = useState(searchFromUrl);
+    const [searchTerm, setSearchTerm] = useState(searchFromUrl.trim());
     const [categories, setCategories] = useState<CategoryOption[]>([]);
     const [categoriesError, setCategoriesError] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("");
@@ -215,6 +218,15 @@ export default function ProductsPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [refreshKey, setRefreshKey] = useState(0);
+    const [previousSearchFromUrl, setPreviousSearchFromUrl] =
+        useState(searchFromUrl);
+
+    if (searchFromUrl !== previousSearchFromUrl) {
+        setPreviousSearchFromUrl(searchFromUrl);
+        setSearch(searchFromUrl);
+        setSearchTerm(searchFromUrl.trim());
+        setPage(1);
+    }
 
     const selectCategory = (category: string) => {
         setSelectedCategory(category);
