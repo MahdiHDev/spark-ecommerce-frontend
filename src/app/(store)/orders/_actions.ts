@@ -24,6 +24,7 @@ export type CustomerOrder = {
     id: string;
     orderNumber: string;
     userId: string;
+    couponId: string | null;
     status: CustomerOrderStatus;
     subtotal: string;
     discountTotal: string;
@@ -68,6 +69,16 @@ export type CustomerOrder = {
         createdAt: string;
         updatedAt: string;
     }[];
+};
+
+export type CouponValidation = {
+    couponId: string;
+    code: string;
+    discountType: "FIXED" | "PERCENTAGE";
+    discountValue: number;
+    subtotal: number;
+    discountAmount: number;
+    discountCents: number;
 };
 
 function getOrderError(error: unknown, fallback: string): Error {
@@ -134,6 +145,7 @@ export async function cancelCustomerOrder(
 
 export async function createCustomerOrder(
     paymentMethod: PaymentMethod,
+    couponCode?: string,
 ): Promise<CustomerOrder> {
     if (!PAYMENT_METHODS.includes(paymentMethod)) {
         throw new Error("Choose a valid payment method.");
@@ -142,6 +154,7 @@ export async function createCustomerOrder(
     try {
         const response = await httpClient.post<CustomerOrder>("/orders", {
             paymentMethod,
+            ...(couponCode ? { couponCode } : {}),
         });
         if (!response.data) {
             throw new Error("The order response did not include order data.");
@@ -149,5 +162,38 @@ export async function createCustomerOrder(
         return response.data;
     } catch (error) {
         throw getOrderError(error, "Unable to place your order.");
+    }
+}
+
+export async function validateCustomerCoupon(
+    code: string,
+): Promise<CouponValidation> {
+    const normalizedCode = code.trim();
+    if (!normalizedCode) {
+        throw new Error("Enter a coupon code.");
+    }
+
+    try {
+        const response = await httpClient.post<CouponValidation>(
+            "/coupons/validate",
+            { code: normalizedCode },
+        );
+        if (
+            !response.data ||
+            typeof response.data.couponId !== "string" ||
+            typeof response.data.code !== "string" ||
+            !["FIXED", "PERCENTAGE"].includes(
+                response.data.discountType,
+            ) ||
+            !Number.isFinite(response.data.discountValue) ||
+            !Number.isFinite(response.data.discountAmount) ||
+            !Number.isFinite(response.data.discountCents) ||
+            !Number.isFinite(response.data.subtotal)
+        ) {
+            throw new Error("The coupon response has an invalid format.");
+        }
+        return response.data;
+    } catch (error) {
+        throw getOrderError(error, "Unable to validate this coupon.");
     }
 }

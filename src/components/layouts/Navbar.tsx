@@ -123,7 +123,7 @@ function ProductSearchBox({
                         ) {
                             event.preventDefault();
                             onChooseProduct(
-                                products[activeResultIndex].id,
+                                products[activeResultIndex].slug,
                             );
                         }
                     }}
@@ -190,7 +190,9 @@ function ProductSearchBox({
                                     onMouseDown={(event) =>
                                         event.preventDefault()
                                     }
-                                    onClick={() => onChooseProduct(product.id)}
+                                    onClick={() =>
+                                        onChooseProduct(product.slug)
+                                    }
                                     className={`flex cursor-pointer items-center gap-3 rounded-lg p-2 text-left transition-colors ${
                                         activeResultIndex === index
                                             ? "bg-zinc-100"
@@ -322,10 +324,10 @@ export function Navbar() {
         setIsSearchResultsOpen(true);
     }
 
-    function openProduct(productId: string) {
+    function openProduct(productSlug: string) {
         setIsSearchResultsOpen(false);
         setIsMobileSearchOpen(false);
-        router.push(`/products/${encodeURIComponent(productId)}`);
+        router.push(`/products/${encodeURIComponent(productSlug)}`);
     }
 
     function searchCatalog() {

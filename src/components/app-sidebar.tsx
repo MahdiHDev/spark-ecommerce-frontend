@@ -39,6 +39,10 @@ const data = {
                     url: "/dashboard/categories",
                 },
                 {
+                    title: "Featured Categories",
+                    url: "/dashboard/featured-categories",
+                },
+                {
                     title: "Brands",
                     url: "/dashboard/brands",
                 },
@@ -73,7 +77,16 @@ const data = {
             title: "Settings",
             url: "#",
             icon: <Settings2Icon />,
-            isDisabled: true,
+            items: [
+                {
+                    title: "Shipping Charge",
+                    url: "/dashboard/shipping-charge",
+                },
+                {
+                    title: "Coupon",
+                    url: "/dashboard/coupons",
+                },
+            ],
         },
         {
             title: "Homepage",

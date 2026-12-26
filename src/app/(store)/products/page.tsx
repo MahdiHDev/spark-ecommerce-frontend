@@ -4,15 +4,14 @@ import {
     getCategories,
     type CategoryListItem,
 } from "@/app/(dashboard)/dashboard/categories/_actions";
-import type { ProductDetails } from "@/app/(dashboard)/dashboard/products/_actions";
-import { getStoreProductById } from "@/app/(store)/products/_actions";
+import { getStoreProductBySlug } from "@/app/(store)/products/_actions";
 import { useCart } from "@/components/cart/CartProvider";
 import { FilterPanel, formatPrice } from "@/components/products/FilterPanel";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getVariantOptions } from "@/lib/product-option-utils";
 import type { PaginationMeta } from "@/types/api.types";
 import {
     AlertCircle,
-    ChevronDown,
     ChevronLeft,
     ChevronRight,
     Image as ImageIcon,
@@ -21,14 +20,11 @@ import {
     X,
 } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-    getStoreProducts,
-    type StoreProduct,
-} from "./_actions";
+import { getStoreProducts, type StoreProduct } from "./_actions";
 
-const PRODUCTS_PER_PAGE = 12;
+const PRODUCTS_PER_PAGE = 20;
 
 const initialMeta: PaginationMeta = {
     page: 1,
@@ -53,6 +49,34 @@ function isSortOption(value: string): value is SortOption {
         value === "price-low" ||
         value === "price-high"
     );
+}
+
+function getFiltersFromUrl(searchParams: Pick<URLSearchParams, "get">) {
+    const minPrice = searchParams.get("minPrice");
+    const maxPrice = searchParams.get("maxPrice");
+    const sort = searchParams.get("sort") ?? "";
+    const page = Number(searchParams.get("page"));
+
+    return {
+        searchTerm: searchParams.get("searchTerm") ?? "",
+        category: searchParams.get("category") ?? "",
+        minPrice:
+            minPrice !== null &&
+            minPrice.trim() !== "" &&
+            Number.isFinite(Number(minPrice)) &&
+            Number(minPrice) >= 0
+                ? minPrice
+                : "",
+        maxPrice:
+            maxPrice !== null &&
+            maxPrice.trim() !== "" &&
+            Number.isFinite(Number(maxPrice)) &&
+            Number(maxPrice) >= 0
+                ? maxPrice
+                : "25000",
+        sort: isSortOption(sort) ? sort : "name-asc",
+        page: Number.isInteger(page) && page > 0 ? page : 1,
+    };
 }
 
 function flattenCategories(
@@ -111,56 +135,6 @@ function getProductDiscount(
     };
 }
 
-function getVariantOptions(
-    product: ProductDetails,
-    variant: ProductDetails["variants"][number],
-): { name: string; value: string }[] {
-    const orderedVariants = [...product.variants].sort(
-        (first, second) => first.position - second.position,
-    );
-    const variantIndex = orderedVariants.findIndex(
-        (item) => item.id === variant.id,
-    );
-    const combinationCount = product.productOptions.reduce(
-        (total, option) => total * option.values.length,
-        1,
-    );
-    const canInferByPosition =
-        combinationCount === orderedVariants.length && variantIndex >= 0;
-    const inferredValues: (string | undefined)[] = Array(
-        product.productOptions.length,
-    ).fill(undefined);
-
-    if (canInferByPosition) {
-        let remainingIndex = variantIndex;
-        for (
-            let optionIndex = product.productOptions.length - 1;
-            optionIndex >= 0;
-            optionIndex -= 1
-        ) {
-            const option = product.productOptions[optionIndex];
-            const valuesCount = option.values.length;
-            if (valuesCount === 0) continue;
-
-            inferredValues[optionIndex] =
-                option.values[remainingIndex % valuesCount]?.value;
-            remainingIndex = Math.floor(remainingIndex / valuesCount);
-        }
-    }
-
-    return product.productOptions.flatMap((option, index) => {
-        const attributeName = Object.keys(variant.attributes).find(
-            (name) => name.trim().toLowerCase() === option.name.trim().toLowerCase(),
-        );
-        const value =
-            (attributeName ? variant.attributes[attributeName] : undefined) ??
-            inferredValues[index] ??
-            option.values[0]?.value;
-
-        return value ? [{ name: option.name, value }] : [];
-    });
-}
-
 function getVisiblePages(
     currentPage: number,
     totalPages: number,
@@ -193,17 +167,24 @@ function getVisiblePages(
 }
 
 export default function ProductsPage() {
+    const pathname = usePathname();
+    const router = useRouter();
     const searchParams = useSearchParams();
-    const searchFromUrl = searchParams.get("searchTerm") ?? "";
-    const [search, setSearch] = useState(searchFromUrl);
-    const [searchTerm, setSearchTerm] = useState(searchFromUrl.trim());
+    const searchParamsKey = searchParams.toString();
+    const filtersFromUrl = getFiltersFromUrl(searchParams);
+    const [search, setSearch] = useState(filtersFromUrl.searchTerm);
+    const [searchTerm, setSearchTerm] = useState(
+        filtersFromUrl.searchTerm.trim(),
+    );
     const [categories, setCategories] = useState<CategoryOption[]>([]);
     const [categoriesError, setCategoriesError] = useState("");
-    const [selectedCategory, setSelectedCategory] = useState("");
-    const [sort, setSort] = useState<SortOption>("name-asc");
-    const [minPrice, setMinPrice] = useState("");
-    const [maxPrice, setMaxPrice] = useState("2500");
-    const [page, setPage] = useState(1);
+    const [selectedCategory, setSelectedCategory] = useState(
+        filtersFromUrl.category,
+    );
+    const [sort, setSort] = useState<SortOption>(filtersFromUrl.sort);
+    const [minPrice, setMinPrice] = useState(filtersFromUrl.minPrice);
+    const [maxPrice, setMaxPrice] = useState(filtersFromUrl.maxPrice);
+    const [page, setPage] = useState(filtersFromUrl.page);
     const [mobileFilters, setMobileFilters] = useState(false);
     const [cartMessage, setCartMessage] = useState("");
     const [addingProductId, setAddingProductId] = useState("");
@@ -218,14 +199,18 @@ export default function ProductsPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [refreshKey, setRefreshKey] = useState(0);
-    const [previousSearchFromUrl, setPreviousSearchFromUrl] =
-        useState(searchFromUrl);
+    const [previousSearchParamsKey, setPreviousSearchParamsKey] =
+        useState(searchParamsKey);
 
-    if (searchFromUrl !== previousSearchFromUrl) {
-        setPreviousSearchFromUrl(searchFromUrl);
-        setSearch(searchFromUrl);
-        setSearchTerm(searchFromUrl.trim());
-        setPage(1);
+    if (searchParamsKey !== previousSearchParamsKey) {
+        setPreviousSearchParamsKey(searchParamsKey);
+        setSearch(filtersFromUrl.searchTerm);
+        setSearchTerm(filtersFromUrl.searchTerm.trim());
+        setSelectedCategory(filtersFromUrl.category);
+        setSort(filtersFromUrl.sort);
+        setMinPrice(filtersFromUrl.minPrice);
+        setMaxPrice(filtersFromUrl.maxPrice);
+        setPage(filtersFromUrl.page);
     }
 
     const selectCategory = (category: string) => {
@@ -247,7 +232,7 @@ export default function ProductsPage() {
         setCartMessage("");
         setAddingProductId(product.id);
         try {
-            const details = await getStoreProductById(product.id);
+            const details = await getStoreProductBySlug(product.slug);
             const orderedVariants = [...details.variants].sort(
                 (first, second) => first.position - second.position,
             );
@@ -305,6 +290,46 @@ export default function ProductsPage() {
         }, 300);
         return () => window.clearTimeout(timeout);
     }, [search]);
+
+    useEffect(() => {
+        const params = new URLSearchParams(searchParamsKey);
+        const filters: [string, string][] = [
+            ["searchTerm", searchTerm.trim()],
+            ["category", selectedCategory],
+            ["minPrice", minPrice.trim()],
+            ["maxPrice", maxPrice.trim() === "2500" ? "" : maxPrice.trim()],
+            ["sort", sort === "name-asc" ? "" : sort],
+            ["page", page > 1 ? String(page) : ""],
+        ];
+
+        for (const [key, value] of filters) {
+            if (value) {
+                params.set(key, value);
+            } else {
+                params.delete(key);
+            }
+        }
+
+        const query = params.toString();
+        const currentUrl = searchParamsKey
+            ? `${pathname}?${searchParamsKey}`
+            : pathname;
+        const nextUrl = query ? `${pathname}?${query}` : pathname;
+
+        if (nextUrl !== currentUrl) {
+            router.replace(nextUrl, { scroll: false });
+        }
+    }, [
+        maxPrice,
+        minPrice,
+        page,
+        pathname,
+        router,
+        searchParamsKey,
+        searchTerm,
+        selectedCategory,
+        sort,
+    ]);
 
     useEffect(() => {
         let isCurrentRequest = true;
@@ -375,7 +400,15 @@ export default function ProductsPage() {
         return () => {
             isCurrentRequest = false;
         };
-    }, [searchTerm, selectedCategory, minPrice, maxPrice, page, sort, refreshKey]);
+    }, [
+        searchTerm,
+        selectedCategory,
+        minPrice,
+        maxPrice,
+        page,
+        sort,
+        refreshKey,
+    ]);
 
     const totalPages = Math.max(1, meta.totalPages);
     const selectedCategoryName =
@@ -457,7 +490,6 @@ export default function ProductsPage() {
                                     Price: High to Low
                                 </option>
                             </select>
-                            <ChevronDown size={15} className="text-gray-500" />
                         </label>
                     </div>
                 </div>
@@ -540,10 +572,10 @@ export default function ProductsPage() {
                                     return (
                                         <article
                                             key={product.id}
-                                            className="group overflow-hidden rounded-lg border border-gray-200 bg-white transition duration-300 hover:border-gray-400 hover:shadow-lg"
+                                            className="group flex h-full flex-col overflow-hidden rounded-lg border border-gray-200 bg-white transition duration-300 hover:border-gray-400 hover:shadow-lg"
                                         >
                                             <Link
-                                                href={`/products/${product.id}`}
+                                                href={`/products/${encodeURIComponent(product.slug)}`}
                                                 className="relative block aspect-[4/5] overflow-hidden bg-gray-100"
                                             >
                                                 {product.image ? (
@@ -568,20 +600,20 @@ export default function ProductsPage() {
                                                 )}
                                             </Link>
 
-                                            <div className="p-3 sm:p-4">
+                                            <div className="flex flex-1 flex-col p-3 sm:p-4">
                                                 <p className="mb-1 text-[10px] uppercase tracking-widest text-gray-400">
                                                     {product.category.name}
                                                 </p>
 
                                                 <Link
-                                                    href={`/products/${product.id}`}
+                                                    href={`/products/${encodeURIComponent(product.slug)}`}
                                                 >
                                                     <h3 className="line-clamp-2 min-h-10 text-xs font-semibold leading-5 text-gray-900 transition hover:text-gray-500 sm:text-sm">
                                                         {product.name}
                                                     </h3>
                                                 </Link>
 
-                                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                                <div className="my-2 flex flex-wrap items-center gap-2">
                                                     <span className="text-sm font-bold">
                                                         {formatProductPrice(
                                                             product,
@@ -617,21 +649,21 @@ export default function ProductsPage() {
                                                         addingProductId ===
                                                             product.id
                                                     }
-                                                    className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-black text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300"
+                                                    className="mt-auto flex h-10 w-full items-center justify-center gap-2 rounded-md bg-black text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300"
                                                 >
                                                     <ShoppingBag size={15} />
                                                     {!product.inStock
                                                         ? "Out of Stock"
                                                         : isCartLoading
                                                           ? "Loading Cart..."
-                                                        : addingProductId ===
-                                                            product.id
-                                                          ? "Adding..."
-                                                          : "Add to Cart"}
+                                                          : addingProductId ===
+                                                              product.id
+                                                            ? "Adding..."
+                                                            : "Add to Cart"}
                                                 </button>
                                             </div>
-                                            </article>
-                                        );
+                                        </article>
+                                    );
                                 })}
                             </div>
                         ) : (
@@ -797,9 +829,7 @@ export default function ProductsPage() {
                 <div className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-lg bg-black px-5 py-3 text-sm text-white shadow-xl">
                     <ShoppingBag size={17} />
                     {cartMessage}
-                    <span className="sr-only">
-                        Cart has {itemCount} items.
-                    </span>
+                    <span className="sr-only">Cart has {itemCount} items.</span>
                     <button
                         onClick={() => setCartMessage("")}
                         aria-label="Dismiss cart message"

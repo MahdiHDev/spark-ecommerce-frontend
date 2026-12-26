@@ -163,7 +163,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                     <div className="flex min-w-0 flex-1 flex-col">
                                         <div className="flex justify-between gap-2">
                                             <Link
-                                                href={`/products/${item.variant.product.id}`}
+                                                href={`/products/${encodeURIComponent(item.variant.product.slug)}`}
                                                 onClick={onClose}
                                                 className="text-sm font-semibold leading-5 hover:underline"
                                             >

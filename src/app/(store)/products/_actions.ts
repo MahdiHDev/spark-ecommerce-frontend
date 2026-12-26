@@ -23,15 +23,15 @@ export type StoreProduct = {
     defaultVariantId: string | null;
 };
 
-export async function getStoreProductById(
-    id: string,
+export async function getStoreProductBySlug(
+    slug: string,
 ): Promise<ProductDetails> {
-    if (!id.trim()) {
-        throw new Error("Product ID is required.");
+    if (!slug.trim()) {
+        throw new Error("Product slug is required.");
     }
 
     const response = await httpClient.get<ProductDetails>(
-        `/product/${encodeURIComponent(id)}`,
+        `/product/slug/${encodeURIComponent(slug)}`,
     );
     if (!response.data) {
         throw new Error("The product response did not include product data.");
@@ -112,7 +112,7 @@ export async function getStoreProducts(
                     return product;
                 }
 
-                const details = await getStoreProductById(product.id);
+                const details = await getStoreProductBySlug(product.slug);
                 const defaultVariant =
                     details.variants.find(
                         (variant) => variant.id === product.defaultVariantId,

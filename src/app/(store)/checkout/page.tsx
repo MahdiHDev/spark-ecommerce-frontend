@@ -18,6 +18,8 @@ import {
 } from "../address/_actions";
 import {
     createCustomerOrder,
+    validateCustomerCoupon,
+    type CouponValidation,
     type PaymentMethod,
 } from "../orders/_actions";
 import { useCart } from "@/components/cart/CartProvider";
@@ -42,6 +44,37 @@ export default function CheckoutPage() {
     const paymentMethod: PaymentMethod = "CASH_ON_DELIVERY";
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
+    const [couponCode, setCouponCode] = useState("");
+    const [appliedCoupon, setAppliedCoupon] =
+        useState<CouponValidation | null>(null);
+    const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
+    const [couponError, setCouponError] = useState("");
+
+    const applyCoupon = async () => {
+        const code = couponCode.trim();
+        if (!code) {
+            setAppliedCoupon(null);
+            setCouponError("Enter a coupon code.");
+            return;
+        }
+
+        setCouponError("");
+        setIsValidatingCoupon(true);
+        try {
+            const coupon = await validateCustomerCoupon(code);
+            setAppliedCoupon(coupon);
+            setCouponCode(coupon.code);
+        } catch (caught) {
+            setAppliedCoupon(null);
+            setCouponError(
+                caught instanceof Error
+                    ? caught.message
+                    : "Unable to validate this coupon.",
+            );
+        } finally {
+            setIsValidatingCoupon(false);
+        }
+    };
 
     useEffect(() => {
         let isCurrentRequest = true;
@@ -85,7 +118,10 @@ export default function CheckoutPage() {
         setError("");
         setIsSubmitting(true);
         try {
-            const order = await createCustomerOrder(paymentMethod);
+            const order = await createCustomerOrder(
+                paymentMethod,
+                appliedCoupon?.code,
+            );
             refreshCart();
             router.push(`/orders/${encodeURIComponent(order.id)}`);
         } catch (caught) {
@@ -288,14 +324,105 @@ export default function CheckoutPage() {
                                 </div>
                             )}
 
+                            <div className="border-b border-gray-100 pb-5">
+                                <label
+                                    htmlFor="coupon-code"
+                                    className="mb-2 block text-sm font-semibold"
+                                >
+                                    Coupon code
+                                </label>
+                                <div className="flex gap-2">
+                                    <input
+                                        id="coupon-code"
+                                        type="text"
+                                        value={couponCode}
+                                        onChange={(event) => {
+                                            const value = event.target.value;
+                                            setCouponCode(value);
+                                            if (
+                                                appliedCoupon &&
+                                                value.trim() !==
+                                                    appliedCoupon.code
+                                            ) {
+                                                setAppliedCoupon(null);
+                                            }
+                                            setCouponError("");
+                                        }}
+                                        onKeyDown={(event) => {
+                                            if (event.key === "Enter") {
+                                                event.preventDefault();
+                                                void applyCoupon();
+                                            }
+                                        }}
+                                        disabled={
+                                            isValidatingCoupon || isSubmitting
+                                        }
+                                        autoComplete="off"
+                                        placeholder="Enter coupon code"
+                                        className="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm outline-none focus:border-black disabled:bg-gray-100"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => void applyCoupon()}
+                                        disabled={
+                                            isValidatingCoupon ||
+                                            isSubmitting ||
+                                            !couponCode.trim()
+                                        }
+                                        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        {isValidatingCoupon && (
+                                            <LoaderCircle className="size-4 animate-spin" />
+                                        )}
+                                        Apply
+                                    </button>
+                                </div>
+                                {couponError && (
+                                    <p
+                                        role="alert"
+                                        className="mt-2 text-xs text-red-700"
+                                    >
+                                        {couponError}
+                                    </p>
+                                )}
+                                {appliedCoupon && (
+                                    <p
+                                        role="status"
+                                        className="mt-2 text-xs text-green-700"
+                                    >
+                                        {appliedCoupon.code} applied
+                                    </p>
+                                )}
+                            </div>
+
                             <dl className="space-y-3 text-sm">
                                 <div className="flex justify-between">
                                     <dt className="text-gray-500">Subtotal</dt>
                                     <dd>{formatPrice(subtotal)}</dd>
                                 </div>
+                                {appliedCoupon && (
+                                    <div className="flex justify-between text-green-700">
+                                        <dt>Discount</dt>
+                                        <dd>
+                                            -
+                                            {formatPrice(
+                                                appliedCoupon.discountAmount,
+                                            )}
+                                        </dd>
+                                    </div>
+                                )}
                                 <div className="flex justify-between border-t border-gray-200 pt-3 text-base font-bold">
                                     <dt>Total</dt>
-                                    <dd>{formatPrice(subtotal)}</dd>
+                                    <dd>
+                                        {formatPrice(
+                                            Math.max(
+                                                0,
+                                                subtotal -
+                                                    (appliedCoupon?.discountAmount ??
+                                                        0),
+                                            ),
+                                        )}
+                                    </dd>
                                 </div>
                             </dl>
 

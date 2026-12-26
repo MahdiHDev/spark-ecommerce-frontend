@@ -1,4 +1,4 @@
-import { getStoreProductById } from "@/app/(store)/products/_actions";
+import { getStoreProductBySlug } from "@/app/(store)/products/_actions";
 import { isAxiosError } from "axios";
 import { notFound } from "next/navigation";
 import ProductDetailsClient from "./ProductDetailsClient";
@@ -8,11 +8,11 @@ export default async function ProductDetailsPage({
 }: {
     params: Promise<{ id: string }>;
 }) {
-    const { id } = await params;
-    let product: Awaited<ReturnType<typeof getStoreProductById>>;
+    const { id: slug } = await params;
+    let product: Awaited<ReturnType<typeof getStoreProductBySlug>>;
 
     try {
-        product = await getStoreProductById(id);
+        product = await getStoreProductBySlug(slug);
     } catch (error) {
         if (isAxiosError(error) && error.response?.status === 404) {
             notFound();

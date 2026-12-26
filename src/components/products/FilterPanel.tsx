@@ -30,7 +30,7 @@ export function FilterPanel({
     const sliderMaxPrice =
         maxPrice.trim() && Number.isFinite(numericMaxPrice)
             ? numericMaxPrice
-            : 2500;
+            : 25000;
     const sliderMax = Math.max(2500, sliderMaxPrice);
     const sliderValue = Math.min(sliderMax, Math.max(300, sliderMaxPrice));
 
@@ -96,7 +96,9 @@ export function FilterPanel({
                                             : "border-gray-400"
                                     }`}
                                 />
-                                <span style={{ paddingLeft: category.depth * 12 }}>
+                                <span
+                                    style={{ paddingLeft: category.depth * 12 }}
+                                >
                                     {category.name}
                                 </span>
                             </span>

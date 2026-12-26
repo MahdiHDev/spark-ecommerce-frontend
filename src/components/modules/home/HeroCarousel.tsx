@@ -31,8 +31,14 @@ function HeroCarouselSkeleton() {
                         animation="wave"
                         className="h-2 w-8 rounded-full"
                     />
-                    <Skeleton animation="wave" className="size-2 rounded-full" />
-                    <Skeleton animation="wave" className="size-2 rounded-full" />
+                    <Skeleton
+                        animation="wave"
+                        className="size-2 rounded-full"
+                    />
+                    <Skeleton
+                        animation="wave"
+                        className="size-2 rounded-full"
+                    />
                 </div>
             </div>
             <span className="sr-only">Loading banner images…</span>
@@ -57,8 +63,8 @@ export function HeroCarousel() {
                 const result = await getBannerImages();
                 if (isCurrentRequest) {
                     setBanners(
-                        [...result].sort((first, second) =>
-                            first.position - second.position
+                        [...result].sort(
+                            (first, second) => first.position - second.position,
                         ),
                     );
                     setCurrentSlide(0);
@@ -197,7 +203,9 @@ export function HeroCarousel() {
                                     onClick={() => setCurrentSlide(index)}
                                     aria-label={`Go to banner ${index + 1}`}
                                     aria-current={
-                                        currentSlide === index ? "true" : undefined
+                                        currentSlide === index
+                                            ? "true"
+                                            : undefined
                                     }
                                     className={`h-2 rounded-full transition-all duration-300 ${
                                         currentSlide === index
